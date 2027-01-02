@@ -15,6 +15,7 @@ import { readFeishuConfig } from './feishu.config';
 import { PluginAppController } from '../plugin-app.controller';
 import { PluginAppService } from '../plugin-app.service';
 import { PluginConnectionService } from '../plugin-connection.service';
+import { PluginRuntime } from '../plugin-runtime';
 import { PLUGIN_TOKEN_CRYPTO, TokenCrypto } from '../token-crypto';
 import { TestAccountService } from '../../test-account/test-account.service';
 import { AccountPurgeService, PERSONAL_TABLES } from '../../users/account-purge.service';
@@ -121,6 +122,7 @@ describe.skipIf(!ds)('飞书笔记：各连各的飞书', () => {
     const text = [...logs, ...replies].join('\n');
     expect(text).not.toContain('FAKELEAK');
     for (const value of fake.issued) expect(text).not.toContain(value);
+    expect(logs.join('\n')).not.toMatch(/feishu\.cn\//);
   };
 
   it('没连上时详情给出说明和按钮', async () => {
@@ -177,6 +179,139 @@ describe.skipIf(!ds)('飞书笔记：各连各的飞书', () => {
     await Promise.all([api('post', `/${ID}/connection/app/check`, userA), api('post', `/${ID}/connection/app/check`, userA)]);
     await api('post', `/${ID}/connection/app/check`, userA); // 间隔没到，也不问
     expect(fake.calls.filter((c) => c.form.action === 'poll')).toHaveLength(1);
+  });
+
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const toStep2 = async () => {
+    await install(userA);
+    await start();
+    fake.next.app = 'ok';
+    await check();
+  };
+  const bases = () => called('/open-apis/bitable/v1/apps').filter((c) => c.method === 'POST').length;
+  /** 不改 next_poll_at 的查询：页面自己发的 */
+  const poll = () => api('post', `/${ID}/connection/app/check`, userA);
+
+  it('建表很慢时，别的查询和「开始」不插手，只建一张表', async () => {
+    await toStep2();
+    fake.next.auth = 'ok';
+    fake.next.baseDelayMs = 2000;
+    await ds!.query(`UPDATE plugin_app_flows SET next_poll_at = now() - interval '1 second', interval_seconds = 1`);
+    const first = poll();
+    await sleep(1300); // 过了轮询间隔，建表还没完
+    const during = await poll();
+    expect(during.body.flow).toMatchObject({ state: 'waiting', step: 2 });
+    await sleep(100);
+    const restarted = await api('post', `/${ID}/connection/app`, userA);
+    expect(restarted.body.flow).toMatchObject({ state: 'waiting' });
+    await poll();
+    expect((await first).body.flow.state).toBe('connected');
+    expect(bases()).toBe(1);
+    expect(called('/oauth/v1/device_authorization')).toHaveLength(1);
+    expect((await row()).status).toBe('connected');
+  });
+
+  it('两个标签页同时点开始，只要一个链接', async () => {
+    await install(userA);
+    const [a, b] = await Promise.all([api('post', `/${ID}/connection/app`, userA), api('post', `/${ID}/connection/app`, userA)]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(begins()).toBe(1);
+  });
+
+  it('断开后马上重新开始，上一次迟到的回答写不进新的这次', async () => {
+    await install(userA);
+    await start();
+    fake.next.app = 'ok';
+    fake.next.pollDelayMs = 800;
+    await ds!.query(`UPDATE plugin_app_flows SET next_poll_at = now() - interval '1 second'`);
+    const late = poll();
+    await sleep(300);
+    await api('delete', `/${ID}/connection`, userA);
+    await start();
+    await late;
+    expect(await flowRow()).toMatchObject({ phase: 'register', app_id: null });
+  });
+
+  it('授权回答到手时已经断开了：撤销掉，不留东西', async () => {
+    await toStep2();
+    fake.next.auth = 'ok';
+    fake.next.pollDelayMs = 800;
+    await ds!.query(`UPDATE plugin_app_flows SET next_poll_at = now() - interval '1 second'`);
+    const late = poll();
+    await sleep(300);
+    await api('delete', `/${ID}/connection`, userA);
+    await late;
+    expect(called('/oauth/v1/revoke')).toHaveLength(1);
+    expect(await row()).toBeUndefined();
+    expect(await flowRow()).toBeUndefined();
+    expect(bases()).toBe(0);
+  });
+
+  it('第 1 步还没回来就卸载或断开，也提醒飞书里的应用', async () => {
+    await install(userA);
+    await start();
+    expect((await detail()).appConnect.uninstallNote).toContain('如果你已经在飞书里点过确认');
+  });
+
+  it('卸载也撤销授权；撤销失败不影响卸载', async () => {
+    await connect();
+    fake.next.revoke = 'down';
+    expect((await api('delete', `/${ID}/installation`, userA)).status).toBe(200);
+    expect(called('/oauth/v1/revoke')).toHaveLength(1);
+    expect(await row()).toBeUndefined();
+  });
+
+  it('改过数据表名字，重新连接仍用原来那张，不再建', async () => {
+    await connect();
+    const old = await target();
+    await expireAccess();
+    fake.next.refresh = 'revoked';
+    await expect(tokenOf()).rejects.toBeDefined();
+    fake.renameTables('我改的名字');
+    fake.calls.length = 0;
+    await start();
+    fake.next.auth = 'ok';
+    expect((await check()).state).toBe('connected');
+    expect(await target()).toMatchObject({ table_id: old.table_id });
+    expect(called(`/open-apis/bitable/v1/apps/${old.app_token}/tables`).filter((c) => c.method === 'POST')).toHaveLength(0);
+  });
+
+  it('续期开关没开（20074）单独记一行', async () => {
+    await connect();
+    await expireAccess();
+    fake.next.refresh = 'no_renew';
+    await expect(tokenOf()).rejects.toMatchObject({ name: 'ReauthRequiredError' });
+    expect(logs.join('\n')).toContain('20074');
+    expect(logs.join('\n')).toContain('没开续期');
+  });
+
+  it('没见过的错误记下 error 和 code', async () => {
+    await install(userA);
+    await start();
+    fake.next.app = 'strange';
+    expect(await check()).toMatchObject({ state: 'waiting' });
+    expect(logs.join('\n')).toMatch(/没见过的答复.*error=weird_thing code=12345/);
+    assertNoSecrets();
+  });
+
+  it('第 1 步链接 60 分钟时如实写', async () => {
+    await install(userA);
+    expect((await start()).expiresText).toBe('链接 60 分钟内有效');
+  });
+
+  it.each(['down', 'setup'] as const)('%s 的按钮是「再试一次」', async (kind) => {
+    await install(userA);
+    if (kind === 'down') {
+      fake.next.begin = 'down';
+      expect((await start()).retryLabel).toBe('再试一次');
+      return;
+    }
+    await start();
+    fake.next.app = 'ok';
+    await check();
+    fake.next.auth = 'ok';
+    fake.next.bitable = 'down';
+    expect((await check()).retryLabel).toBe('再试一次');
   });
 
   it('链接没过期时再点开始，原样返回，不再建', async () => {
@@ -398,6 +533,7 @@ describe.skipIf(!ds)('飞书笔记：各连各的飞书', () => {
     expect(await ds!.query('SELECT 1 FROM plugin_feishu_notes_targets')).toHaveLength(1);
   });
 
+  /** 发布前就有的连接：全局应用，app_id 为空；笔记表是假飞书里真建出来的 */
   async function insertLegacy(user: string) {
     await install(user);
     await ds!.query(
@@ -405,20 +541,68 @@ describe.skipIf(!ds)('飞书笔记：各连各的飞书', () => {
        VALUES ($1, $2, 'connected', $3, $4, now() + interval '2 hours', now() + interval '3 days', now())`,
       [user, ID, crypto.encrypt('legacy-at'), crypto.encrypt('legacy-rt')],
     );
-    await ds!.query(
-      `INSERT INTO plugin_feishu_notes_targets (user_id, app_token, table_id, table_url) VALUES ($1, 'basOld', 'tblOld', 'https://feishu.cn/base/basOld')`,
-      [user],
-    );
+    const client = new FeishuClient({ baseUrl: fake.url } as never);
+    const base = await client.createNotesBase('legacy-at');
+    await new FeishuNotesTargets(ds!).save(user, { appToken: base.appToken, tableId: base.tableId, tableUrl: base.url });
+    fake.calls.length = 0;
   }
 
-  it('老连接照旧：详情不带 appConnect，用全局应用和原接口续期，旧接口能发起', async () => {
+  const target = async (user = userA) => (await ds!.query('SELECT * FROM plugin_feishu_notes_targets WHERE user_id = $1', [user]))[0];
+  const search = async (keyword: string) => {
+    const user = { id: userA, language: 'zh', timezone: 'Asia/Shanghai', isTest: false } as never;
+    const capability = provider.capabilities.find((c) => c.name === 'search_notes')!;
+    return ctx.moduleRef.get(PluginRuntime).invokeCapability(user, provider, capability, { keyword });
+  };
+  const add = (text: string) => request(ctx.baseUrl).post(`/api/plugins/${ID}/actions`).set(auth(userA)).send({ action: 'add_note', text });
+
+  it('老连接整条路：记、搜、用时续期、夜里续期、断开，全程不碰新接口', async () => {
     await insertLegacy(userA);
     expect((await detail()).appConnect).toBeNull();
-    expect((await api('post', `/${ID}/connection/start`, userA)).status).toBe(200);
+    expect((await add('周末买蓝色雨伞')).status).toBe(200);
+    expect(JSON.stringify(await search('蓝色雨伞'))).toContain('周末买蓝色雨伞');
     await expireAccess();
     expect(await tokenOf()).toMatch(/^u-/);
-    expect(called('/open-apis/authen/v2/oauth/token')[0].body).toMatchObject({ client_id: 'cli_global', refresh_token: 'legacy-rt' });
+    await expireRefresh();
+    await app.nightly();
+    const refreshes = called('/open-apis/authen/v2/oauth/token');
+    expect(refreshes).toHaveLength(2);
+    expect(refreshes[0].body).toMatchObject({ client_id: 'cli_global', refresh_token: 'legacy-rt' });
     expect((await row()).app_id).toBeNull();
+    await api('delete', `/${ID}/connection`, userA);
+    expect(await row()).toBeUndefined();
+    expect(fake.calls.filter((c) => c.path.startsWith('/oauth/'))).toHaveLength(0);
+  });
+
+  it('老连接失效后走两步，接着用原来那张表', async () => {
+    await insertLegacy(userA);
+    const old = await target();
+    await expireAccess();
+    fake.next.refresh = 'revoked';
+    await expect(tokenOf()).rejects.toMatchObject({ name: 'ReauthRequiredError' });
+    const body = await detail();
+    expect(body.appConnect.notes).toHaveLength(4);
+    expect(body.appConnect.uninstallNote).toBeNull();
+    expect((await api('post', `/${ID}/connection/start`, userA)).body.message).toContain('更新到最新版本');
+    expect(await start()).toMatchObject({ step: 1, totalSteps: 2 });
+    fake.next.app = 'ok';
+    await check();
+    fake.next.auth = 'ok';
+    expect((await check()).state).toBe('connected');
+    expect((await row()).app_id).toMatch(/^cli_/);
+    expect(await target()).toMatchObject({ app_token: old.app_token, table_id: old.table_id });
+    expect(called('/open-apis/bitable/v1/apps')).toHaveLength(0);
+  });
+
+  it('原来那张表访问不到（换了账号）就新建', async () => {
+    await insertLegacy(userA);
+    await ds!.query(`UPDATE plugin_connections SET status = 'needs_reauth'`);
+    await ds!.query(`UPDATE plugin_feishu_notes_targets SET app_token = 'basSomeoneElse'`);
+    await start();
+    fake.next.app = 'ok';
+    await check();
+    fake.next.auth = 'ok';
+    expect((await check()).state).toBe('connected');
+    expect((await target()).app_token).not.toBe('basSomeoneElse');
   });
 
   it('老连接断开以后走新办法', async () => {
@@ -426,6 +610,64 @@ describe.skipIf(!ds)('飞书笔记：各连各的飞书', () => {
     await api('delete', `/${ID}/connection`, userA);
     expect((await detail()).appConnect.flow).toBeNull();
     expect(called('/oauth/v1/revoke')).toHaveLength(0);
+  });
+
+  it.each(['disconnect', 'uninstall', 'reset'] as const)('应用用不了、只剩编号时 %s 也删干净', async (how) => {
+    await connect();
+    await expireAccess();
+    fake.next.refresh = 'gone';
+    await expect(tokenOf()).rejects.toMatchObject({ name: 'ReauthRequiredError' });
+    expect(await row()).toMatchObject({ app_secret_enc: null });
+    expect((await detail()).appConnect.uninstallNote).toContain('自己去删');
+    if (how === 'disconnect') await api('delete', `/${ID}/connection`, userA);
+    if (how === 'uninstall') await api('delete', `/${ID}/installation`, userA);
+    if (how === 'reset') await new TestAccountService({} as never, ds!, {} as never).clearPluginConnections(ds!.manager, userA);
+    expect(await row()).toBeUndefined();
+    expect(await flowRow()).toBeUndefined();
+  });
+
+  it('移出名单以后还能断开、卸载，删得干净', async () => {
+    await connect();
+    await connect(userB);
+    allowed.splice(0, allowed.length);
+    expect((await api('delete', `/${ID}/connection`, userA)).status).toBe(200);
+    expect(called('/oauth/v1/revoke')).toHaveLength(1);
+    expect((await api('delete', `/${ID}/installation`, userB)).status).toBe(200);
+    expect(await ds!.query('SELECT 1 FROM plugin_connections')).toHaveLength(0);
+  });
+
+  it('链接过期后夜里清掉链接和设备码', async () => {
+    await install(userA);
+    await start();
+    await ds!.query(`UPDATE plugin_app_flows SET link_expires_at = now() - interval '1 minute'`);
+    await app.nightly();
+    expect(await flowRow()).toMatchObject({ link: null, device_code_enc: null });
+    expect(await check()).toMatchObject({ state: 'failed', reason: 'expired' });
+  });
+
+  it('换满 5 次停下以后，页面一直查也不再换', async () => {
+    await install(userA);
+    await start();
+    fake.next.app = 'ok';
+    await check();
+    fake.next.auth = 'expired';
+    for (let i = 0; i < 6; i++) await check();
+    fake.calls.length = 0;
+    for (let i = 0; i < 3; i++) expect(await check()).toMatchObject({ state: 'failed', reason: 'expired' });
+    expect(fake.calls).toHaveLength(0);
+    expect(await flowRow()).toMatchObject({ link: null, device_code_enc: null });
+  });
+
+  it('夜里续期：一个失败不影响后面的，日志只记个数和种类', async () => {
+    await connect(userA);
+    await connect(userB);
+    await expireRefresh(userA, 1);
+    await expireRefresh(userB, 2);
+    await ds!.query(`UPDATE plugin_connections SET app_secret_enc = 'v1:AAAA' WHERE user_id = $1`, [userA]);
+    logs.length = 0;
+    await app.nightly();
+    expect(logs.join('\n')).toMatch(/续了 1 个，失败 1 个/);
+    assertNoSecrets();
   });
 
   it('夜里续期：快到期的续（新老都续），不该续的不动', async () => {

@@ -24,7 +24,7 @@ describe.skipIf(!ds)('TestAccountService.reset：整号清空', () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
     await ds!.query(
-      'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, review_advices, review_label_claims, review_labels, users RESTART IDENTITY CASCADE',
+      'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_app_flows, plugin_feishu_notes_targets, review_advices, review_label_claims, review_labels, users RESTART IDENTITY CASCADE',
     );
     credits = new CreditService(ds!.getRepository(UserCredits), ds!.getRepository(CreditTransaction), ds!, testAnalytics());
     service = new TestAccountService(ds!.getRepository(User), ds!, credits);

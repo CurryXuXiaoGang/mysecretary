@@ -80,9 +80,9 @@ type Flow = {
 
 `disconnectNote`：断开后秘书不能再读写你的飞书笔记，记下的笔记不会删。我们会删掉保存的密钥，并通知飞书取消授权，偶尔可能通知不到。飞书里为你建的应用「我的秘书」，要你自己去删。 / After disconnecting, your assistant can no longer read or write your Feishu notes. Your notes stay. We delete the saved secret and tell Feishu to revoke access, which occasionally may not get through. Delete the "我的秘书" app in Feishu yourself.
 
-`uninstallNote`：飞书里为你建的应用「我的秘书」不会跟着删，要你自己去删。 / The "我的秘书" app in Feishu isn't removed. Delete it there yourself.
+`uninstallNote`：已经拿到应用编号时「飞书里为你建的应用「我的秘书」不会跟着删，要你自己去删。 / The "我的秘书" app in Feishu isn't removed. Delete it there yourself.」；还在第 1 步时「如果你已经在飞书里点过确认，那里会有一个应用「我的秘书」，要你自己去删。 / If you already confirmed in Feishu, there is a "我的秘书" app there. Delete it yourself.」
 
-按钮和提示：打开飞书 / Open Feishu；我做完了，查一下 / I'm done, check now；用手机飞书扫一扫 / Scan with Feishu on your phone；链接 {n} 分钟内有效 / Link valid for {n} minutes；重新开始 / Start over；已经批准了，继续 / Approved, continue。
+按钮和提示：再试一次 / Try again（`setup`、`unreachable` 两种失败用它，不用「重新开始」）；打开飞书 / Open Feishu；我做完了，查一下 / I'm done, check now；用手机飞书扫一扫 / Scan with Feishu on your phone；链接 {n} 分钟内有效 / Link valid for {n} minutes；重新开始 / Start over；已经批准了，继续 / Approved, continue。
 
 `waiting` 的标题和说明：
 
@@ -173,9 +173,28 @@ sequenceDiagram
 
 ### 轮询与并发
 
-- 用一条带条件的更新认领「下一次该问飞书了」，认领到的才发请求；不在发请求时占着数据库锁。第二个标签页认领不到，直接返回当前状态。
+- 开始和查询用同一种认领：一条带条件的更新把 `next_poll_at` 推后 60 秒，认领到的才发请求，办完放回一个轮询间隔；不在发请求时占着数据库锁。建表这 7 秒多里别人插不进来。
+- 每开始一次换一个 `run_id`。迟到的回答对不上就什么都不写；授权回答到手才发现已经断开的，撤销掉。
 - 授权拿到令牌后先落库再建表，中途断了下一次 `check` 接着建。落连接时确认进行中的行还在，用户已经断开的就不写。
 - 续期沿用现有的行锁事务，夜里续期和用时续期走同一段；锁内再判断一次还要不要续，所以两个实例只续一次。飞书返回 5xx、超时、连不上都不改状态。
+
+### 老连接
+
+`app_id` 为空且状态是已连接的，一切照旧（全局应用、原接口）。它一旦需要重新连接或被断开，就走两步；笔记表位置还在，新应用能访问原表就接着用。放弃「失效后仍走全局应用」：那个应用只对一个企业有效，留两条重新连接的路没有好处。
+
+### 夜里续期
+
+每天 03:00（上海时间）一次，不在启动时补跑。只挑：已安装、状态已连接、账户未注销、续期凭证剩不到 4 天的。20 个一批，批间停 1 秒，总共最多跑 15 分钟，逐个续，失败和没轮到的第二天还会挑到。多个实例同时跑时，行锁里看到别人刚续过就跳过。
+
+**开放前要做**：现在续期在行锁事务里等飞书（最多 10 秒），占着一个数据库连接。只有几个用户时没问题，开放给很多人之前改成先认领、事务外请求、再落库。
+
+### 撤销授权
+
+断开和卸载都尽力撤销一次（卸载在事务提交之后），失败不影响操作。注销账号和清空测试账户只删我们存的东西，不通知飞书。
+
+### 发布窗口
+
+迁移只加可空列和新表，旧镜像照常读写。发布那几分钟里新镜像建出来的连接，旧镜像碰不到续期（访问凭证有 2 小时）。
 
 ### 建表失败不建第二个应用、尽量不建第二张表
 

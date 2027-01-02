@@ -11,7 +11,7 @@ const SCOPES = ['bitable:app', 'offline_access'];
 type Reply = { status: number; json: Record<string, any> };
 
 /** 飞书的答复归类。21001 有三种形状：只有 code、OAuth 的 error 加 code、错误放在对象里 */
-export function kindOf({ status, json }: Reply): { kind: OwnAppErrorKind; code?: number } {
+export function kindOf({ status, json }: Reply): { kind: OwnAppErrorKind; code?: number; unknown?: boolean } {
   const object = json.error && typeof json.error === 'object' ? json.error : null;
   const code = Number(json.code || object?.code) || undefined;
   const error = typeof json.error === 'string' ? json.error : '';
@@ -27,7 +27,7 @@ export function kindOf({ status, json }: Reply): { kind: OwnAppErrorKind; code?:
   // 续期凭证本身不能用了
   if ([20024, 20026, 20037, 20064, 20073, 20074].includes(code ?? 0) || error === 'invalid_grant') return as('invalid');
   if (error === 'access_denied') return as('denied');
-  return as('unreachable');
+  return { kind: 'unreachable', code, unknown: status !== 0 };
 }
 
 export class FeishuAppClient {
@@ -44,6 +44,7 @@ export class FeishuAppClient {
       action: 'begin', archetype: 'PersonalAgent', auth_method: 'client_secret', request_user_info: 'open_id tenant_brand',
     });
     const link = this.checkedLink(json.verification_uri_complete);
+    // 这三个照官方 SDK 带着，也是实测通过的写法；不确定能不能去掉
     link.searchParams.set('from', 'sdk');
     link.searchParams.set('source', 'node-sdk');
     link.searchParams.set('tp', 'sdk');
@@ -123,7 +124,13 @@ export class FeishuAppClient {
 
   // 只记路径和错误码：对方的说明里可能带着请求内容
   private failure(path: string, reply: Reply): OwnAppError {
-    const { kind, code } = kindOf(reply);
+    const { kind, code, unknown } = kindOf(reply);
+    if (code === 20074) this.logger.warn('飞书续期没成：这个应用没开续期开关（code=20074），重新授权后还会再掉');
+    if (unknown) {
+      // 只记代号，看着不像代号的不要
+      const error = /^[\w.:-]{1,40}$/.test(String(reply.json.error ?? '')) ? reply.json.error : '-';
+      this.logger.warn(`飞书给了没见过的答复：${path} status=${reply.status} error=${error} code=${code ?? '-'}`);
+    }
     if (kind !== 'pending' && kind !== 'slow_down') {
       this.logger.warn(`飞书请求没成：${path} status=${reply.status} code=${code ?? '-'} kind=${kind}`);
     }

@@ -1,5 +1,6 @@
 // 两步连接：在用户自己的飞书里建应用，再授权。进行到哪一步存在 plugin_app_flows，两端照 view() 给的内容画。
 // 接口约定见 openspec 的 plugin/account-link 和 add-feishu-own-app 的 design.md
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
@@ -18,8 +19,13 @@ import { PLUGIN_TOKEN_CRYPTO, TokenCrypto } from './token-crypto';
 
 const RENEW_WITHIN_MS = 4 * 86_400_000;
 const MAX_RELINKS = 5;
-// 建表要连着发几个请求，这段时间里别的查询不插手
-const SETUP_HOLD_SECONDS = 60;
+// 夜里续期一批几个、两批之间歇多久
+const RENEW_BATCH = 20;
+const RENEW_PAUSE_MS = 1000;
+// 一晚最多跑这么久，做不完的第二天继续（提前 4 天开始续，余量够）
+const RENEW_BUDGET_MS = 15 * 60_000;
+// 认领一次最多占这么久：建表要连着发好几个请求。干完马上放开，进程中途没了过这么久别人接手
+const HOLD_SECONDS = 60;
 const REASONS = ['expired', 'denied', 'blocked', 'approval', 'lark', 'scope', 'unreachable', 'setup'] as const;
 
 export type AppFlowView = {
@@ -37,6 +43,8 @@ export type AppConnectView = {
 };
 
 type Flow = {
+  /** 每开始一次换一个：迟到的回答对不上就什么都不写 */
+  run_id: string;
   phase: 'register' | 'authorize' | 'setup' | 'failed';
   reason: AppFlowView['reason']; notice: 'relinked' | 'appGone' | null; total_steps: number;
   app_id: string | null; app_secret_enc: string | null; device_code_enc: string | null;
@@ -47,8 +55,13 @@ type Flow = {
 
 type Connection = { status: string; app_id: string | null; app_secret_enc: string | null };
 
+/** 还在用全局应用的老连接；它失效以后的重新连接走两步 */
+const isLegacy = (c: Connection) => c.app_id === null && c.status === 'connected';
+
 /** 一次请求里要用的东西 */
 type Target = { user: User; pluginId: string; steps: OwnAppSteps };
+/** 认领到的那一次 */
+type Run = Target & { runId: string };
 
 const text = (key: string, language: Language, params?: Record<string, string | number>) =>
   t(`plugin.app.${key}` as MessageKey, params, language);
@@ -72,7 +85,7 @@ export class PluginAppService {
     if (!connector || isKeyConnector(connector) || !connector.ownApp) return null;
     const pluginId = provider.manifest.id;
     const connection = await this.connection(userId, pluginId);
-    if (connection && connection.app_id === null) return null;
+    if (connection && isLegacy(connection)) return null;
     const flow = await this.flow(userId, pluginId);
     const language = currentLanguage();
     const reauth = connection?.status === 'needs_reauth' && !!connection.app_secret_enc;
@@ -80,7 +93,8 @@ export class PluginAppService {
       notes: (reauth ? ['note.scope'] : ['note.app', 'note.remove', 'note.scope', 'note.blocked']).map((k) => text(k, language)),
       buttonLabel: text(reauth ? 'reauthButton' : 'connectButton', language),
       disconnectNote: text('disconnectNote', language),
-      uninstallNote: flow?.app_id || connection?.app_id ? text('uninstallNote', language) : null,
+      // 还在第 1 步时不知道用户在飞书里点没点确认，话要留余地
+      uninstallNote: flow?.app_id || connection?.app_id ? text('uninstallNote', language) : flow ? text('uninstallNoteMaybe', language) : null,
       flow: flow ? this.view(flow, language) : null,
     };
   }
@@ -90,41 +104,59 @@ export class PluginAppService {
     const target = await this.target(user, pluginId);
     const language = currentLanguage();
     const connection = await this.connection(user.id, pluginId);
-    if (connection && connection.app_id === null) throw new PluginNotFoundError();
+    if (connection && isLegacy(connection)) throw new PluginNotFoundError();
     if (connection?.status === 'connected') return { flow: this.connectedView(language) };
 
-    const flow = await this.flow(user.id, pluginId);
-    if (flow && flow.phase !== 'failed' && flow.link_expires_at && flow.link_expires_at.getTime() > Date.now()) {
-      return { flow: this.view(flow, language) };
-    }
-    if (!flow) {
-      await this.dataSource.query(
-        `INSERT INTO plugin_app_flows (user_id, plugin_id, phase, total_steps, consented_at)
-         VALUES ($1, $2, 'register', $3, now()) ON CONFLICT DO NOTHING`,
-        [user.id, pluginId, connection?.app_secret_enc ? 1 : 2],
-      );
-    }
-    // 授权成功、只差建表的：令牌还能用就不再让用户点
-    if (flow?.refresh_token_enc && flow.access_expires_at && flow.access_expires_at.getTime() > Date.now() + 60_000) {
-      await this.write(target, { phase: 'setup', reason: null });
-      await this.finish(target);
+    // 新插进来的这一行直接算认领到了：两个标签页同时点，只有一个去要链接
+    const inserted: { run_id: string }[] = await this.dataSource.query(
+      `INSERT INTO plugin_app_flows (user_id, plugin_id, phase, total_steps, consented_at, next_poll_at)
+       VALUES ($1, $2, 'register', $3, now(), now() + make_interval(secs => $4)) ON CONFLICT DO NOTHING RETURNING run_id`,
+      [user.id, pluginId, connection?.app_secret_enc ? 1 : 2, HOLD_SECONDS],
+    );
+    if (inserted[0]) {
+      await this.begin({ ...target, runId: inserted[0].run_id }, null, connection);
     } else {
-      await this.open(target, flow, connection);
+      const flow = await this.flow(user.id, pluginId);
+      const live = flow && flow.phase !== 'failed' && flow.link_expires_at && flow.link_expires_at.getTime() > Date.now();
+      // 有人正在办（要链接、建表）就认领不到，把现在的状态交回去
+      if (flow && !live && flow.phase !== 'setup') {
+        const runId = randomUUID();
+        const [claimed]: [Flow[], number] = await this.dataSource.query(
+          `UPDATE plugin_app_flows SET run_id = $3, next_poll_at = now() + make_interval(secs => $4)
+            WHERE user_id = $1 AND plugin_id = $2 AND run_id = $5 AND (phase = 'failed' OR next_poll_at <= now())
+            RETURNING *`,
+          [user.id, pluginId, runId, HOLD_SECONDS, flow.run_id],
+        );
+        if (claimed[0]) await this.begin({ ...target, runId }, claimed[0], connection);
+      }
     }
     return { flow: await this.current(user.id, pluginId, language) ?? this.connectedView(language) };
+  }
+
+  private async begin(run: Run, flow: Flow | null, connection: Connection | null): Promise<void> {
+    // 授权成功、只差建表的：令牌还能用就不再让用户点
+    if (flow?.refresh_token_enc && flow.access_expires_at && flow.access_expires_at.getTime() > Date.now() + 60_000) {
+      if (await this.write(run, { phase: 'setup', reason: null })) await this.finish(run);
+    } else {
+      await this.open(run, flow, connection);
+    }
+    await this.release(run);
   }
 
   /** 轮询：到了飞书给的间隔才真的去问；同时来几个请求只有一个去问 */
   async check(user: User, pluginId: string): Promise<{ flow: AppFlowView | null }> {
     const target = await this.target(user, pluginId);
     const [claimed]: [Flow[], number] = await this.dataSource.query(
-      `UPDATE plugin_app_flows
-          SET next_poll_at = now() + make_interval(secs => CASE WHEN phase = 'setup' THEN $3::int ELSE interval_seconds END)
+      `UPDATE plugin_app_flows SET next_poll_at = now() + make_interval(secs => $3)
         WHERE user_id = $1 AND plugin_id = $2 AND phase <> 'failed' AND next_poll_at <= now()
         RETURNING *`,
-      [user.id, pluginId, SETUP_HOLD_SECONDS],
+      [user.id, pluginId, HOLD_SECONDS],
     );
-    if (claimed[0]) await this.advance(target, claimed[0]);
+    if (claimed[0]) {
+      const run = { ...target, runId: claimed[0].run_id };
+      await this.advance(run, claimed[0]);
+      await this.release(run);
+    }
     const language = currentLanguage();
     const flow = await this.current(user.id, pluginId, language);
     if (flow) return { flow };
@@ -132,27 +164,50 @@ export class PluginAppService {
     return { flow: connection?.status === 'connected' && connection.app_id ? this.connectedView(language) : null };
   }
 
-  /** 每天一次：删掉放了 7 天没连完的，给快到期的授权续期 */
+  /** 办完了放开认领：过一个轮询间隔可以再问 */
+  private async release(run: Run): Promise<void> {
+    await this.dataSource.query(
+      `UPDATE plugin_app_flows SET next_poll_at = now() + make_interval(secs => interval_seconds)
+        WHERE user_id = $1 AND plugin_id = $2 AND run_id = $3`,
+      [run.user.id, run.pluginId, run.runId],
+    );
+  }
+
+  /**
+   * 每天一次：删掉放了 7 天没连完的，清掉过期的链接，给快到期的授权续期。
+   * 发版重启不会补跑；多个实例同时跑时，行锁里会看出别人刚续过
+   */
   @Cron('0 3 * * *', { timeZone: 'Asia/Shanghai' })
   async nightly(): Promise<void> {
     try {
       await this.dataSource.query(`DELETE FROM plugin_app_flows WHERE created_at < now() - interval '7 days'`);
+      await this.dataSource.query(`UPDATE plugin_app_flows SET link = NULL, device_code_enc = NULL WHERE link_expires_at < now()`);
       const due: { user_id: string; plugin_id: string }[] = await this.dataSource.query(
         `SELECT c.user_id::text, c.plugin_id FROM plugin_connections c
            JOIN plugin_installations i ON i.user_id = c.user_id AND i.plugin_id = c.plugin_id
            JOIN users u ON u.id = c.user_id AND u.status <> 2
           WHERE c.status = 'connected' AND c.refresh_token_enc IS NOT NULL
-            AND c.refresh_expires_at < now() + make_interval(secs => $1)`,
+            AND c.refresh_expires_at < now() + make_interval(secs => $1)
+          ORDER BY c.refresh_expires_at`,
         [RENEW_WITHIN_MS / 1000],
       );
-      for (const row of due) {
-        const provider = this.directory.official(row.plugin_id);
-        if (!provider) continue;
-        try {
-          await this.connections.renew(row.user_id, provider, RENEW_WITHIN_MS);
-        } catch (err) {
-          this.logger.warn(`插件 ${row.plugin_id} 夜里续期没成：${errorKind(err)}`);
+      let renewed = 0;
+      const deadline = Date.now() + RENEW_BUDGET_MS;
+      const failures: string[] = [];
+      for (let i = 0; i < due.length && Date.now() < deadline; i += RENEW_BATCH) {
+        if (i > 0) await new Promise((resolve) => setTimeout(resolve, RENEW_PAUSE_MS));
+        for (const row of due.slice(i, i + RENEW_BATCH)) {
+          const provider = this.directory.official(row.plugin_id);
+          if (!provider) continue;
+          try {
+            if (await this.connections.renew(row.user_id, provider, RENEW_WITHIN_MS)) renewed += 1;
+          } catch (err) {
+            failures.push(errorKind(err));
+          }
         }
+      }
+      if (due.length) {
+        this.logger.log(`夜里续期：续了 ${renewed} 个，失败 ${failures.length} 个${failures.length ? `（${[...new Set(failures)].join('、')}）` : ''}`);
       }
     } catch (err) {
       this.logger.error(`夜里续期任务失败：${errorKind(err)}`);
@@ -162,8 +217,8 @@ export class PluginAppService {
   // ── 状态机 ──────────────────────────────────────────────
 
   /** 要一个新链接：有能用的应用就直接授权，没有就先建 */
-  private async open(target: Target, flow: Flow | null, connection: Connection | null, notice: Flow['notice'] = null): Promise<void> {
-    const { steps } = target;
+  private async open(run: Run, flow: Flow | null, connection: Connection | null, notice: Flow['notice'] = null): Promise<void> {
+    const { steps } = run;
     // 账号被拦、权限不够的，首次连接要从建应用重来；重新授权始终用原来的应用
     const drop = flow?.total_steps !== 1 && (flow?.reason === 'blocked' || flow?.reason === 'scope');
     const app = notice === 'appGone' || drop ? null : this.appOf(flow) ?? this.appOf(connection);
@@ -171,59 +226,70 @@ export class PluginAppService {
     try {
       if (app) {
         const link = await steps.deviceAuth(app);
-        await this.write(target, { ...reset, ...this.linkColumns(link), phase: 'authorize', app_id: app.appId, app_secret_enc: this.crypto!.encrypt(app.appSecret) });
+        await this.write(run, { ...reset, ...this.linkColumns(link), phase: 'authorize', app_id: app.appId, app_secret_enc: this.crypto!.encrypt(app.appSecret) });
       } else {
         const link = await steps.beginApp();
         // 丢掉不用的旧密钥；编号留着，卸载时还要提醒用户
-        await this.write(target, { ...reset, ...this.linkColumns(link), phase: 'register', total_steps: 2, app_secret_enc: null });
+        await this.write(run, { ...reset, ...this.linkColumns(link), phase: 'register', total_steps: 2, app_secret_enc: null });
       }
     } catch (err) {
       if (app && err instanceof OwnAppError && err.kind === 'gone') {
-        await this.forgetApp(target);
-        return this.open(target, null, null, 'appGone');
+        await this.forgetApp(run);
+        return this.open(run, null, null, 'appGone');
       }
-      await this.fail(target, err);
+      await this.fail(run, err);
     }
   }
 
-  private async advance(target: Target, flow: Flow): Promise<void> {
-    const { steps } = target;
-    if (flow.phase === 'setup') return this.finish(target);
+  private async advance(run: Run, flow: Flow): Promise<void> {
+    const { steps } = run;
+    if (flow.phase === 'setup') return this.finish(run);
     try {
       if (!flow.link_expires_at || flow.link_expires_at.getTime() <= Date.now()) throw new OwnAppError('expired');
       const deviceCode = this.crypto!.decrypt(flow.device_code_enc!);
       if (flow.phase === 'register') {
         const app = await steps.pollApp(deviceCode);
         const columns = { app_id: app.appId, app_secret_enc: this.crypto!.encrypt(app.appSecret) };
-        await this.write(target, { ...columns, device_code_enc: null, link: null });
+        if (!await this.write(run, { ...columns, device_code_enc: null, link: null })) return;
         // 同一次里把第 2 步的链接要好
-        return this.open(target, { ...flow, ...columns, reason: null }, null);
+        return this.open(run, { ...flow, ...columns, reason: null }, null);
       }
-      const tokens = await steps.pollAuth(this.appOf(flow)!, deviceCode);
+      const app = this.appOf(flow)!;
+      const tokens = await steps.pollAuth(app, deviceCode);
+      // refresh_token 实测一定给；哪天不给，这里会说成“没拿到权限”
       if (!steps.enough(tokens)) throw new OwnAppError('scope');
-      await this.write(target, { ...this.tokenColumns(tokens), phase: 'setup', device_code_enc: null, link: null });
-      await this.finish(target);
+      // 进建表的同时继续占着，别的查询插不进来
+      const kept = await this.write(run, {
+        ...this.tokenColumns(tokens), phase: 'setup', device_code_enc: null, link: null,
+        next_poll_at: new Date(Date.now() + HOLD_SECONDS * 1000),
+      });
+      // 授权回来时用户已经断开或卸载：把刚拿到的撤销掉
+      if (!kept) return this.revoke(run, app, tokens.refreshToken);
+      await this.finish(run);
     } catch (err) {
       const kind = err instanceof OwnAppError ? err.kind : null;
       // 没消息：接着等
       if (kind === 'pending' || kind === 'unreachable') return;
-      if (kind === 'slow_down') return this.write(target, { interval_seconds: flow.interval_seconds + 5 });
+      if (kind === 'slow_down') {
+        await this.write(run, { interval_seconds: flow.interval_seconds + 5 });
+        return;
+      }
       if (kind === 'expired' && flow.phase === 'authorize' && flow.relinks < MAX_RELINKS) {
-        await this.open(target, flow, null, 'relinked');
-        await this.write(target, { relinks: flow.relinks + 1 });
+        await this.open(run, flow, null, 'relinked');
+        await this.write(run, { relinks: flow.relinks + 1 });
         return;
       }
       if (kind === 'gone') {
-        await this.forgetApp(target);
-        return this.open(target, null, null, 'appGone');
+        await this.forgetApp(run);
+        return this.open(run, null, null, 'appGone');
       }
-      await this.fail(target, err);
+      await this.fail(run, err);
     }
   }
 
   /** 建好笔记表，写进连接表 */
-  private async finish(target: Target): Promise<void> {
-    const { user, pluginId, steps } = target;
+  private async finish(run: Run): Promise<void> {
+    const { user, pluginId, steps } = run;
     const flow = await this.flow(user.id, pluginId);
     if (!flow?.access_token_enc) return;
     const ctx: PluginUserContext = {
@@ -231,19 +297,21 @@ export class PluginAppService {
     };
     const draft: SetupDraft = { baseToken: flow.base_token, baseUrl: flow.base_url, requestedAt: flow.base_requested_at };
     try {
-      await steps.setup(ctx, this.crypto!.decrypt(flow.access_token_enc), draft, (d) =>
-        this.write(target, { base_token: d.baseToken, base_url: d.baseUrl, base_requested_at: d.requestedAt }));
+      await steps.setup(ctx, this.crypto!.decrypt(flow.access_token_enc), draft, async (d) => {
+        await this.write(run, { base_token: d.baseToken, base_url: d.baseUrl, base_requested_at: d.requestedAt });
+      });
     } catch (err) {
       const { code, name } = err as { code?: number; name?: string };
       this.logger.warn(`插件 ${pluginId} 建表没成：${errorKind(err)}`);
       // 令牌不认了：重试要重新授权
-      if (name === 'FeishuAuthError') await this.write(target, { access_token_enc: null, refresh_token_enc: null, access_expires_at: null });
-      return this.fail(target, new OwnAppError(code === 21001 ? 'blocked' : 'setup'));
+      if (name === 'FeishuAuthError') await this.write(run, { access_token_enc: null, refresh_token_enc: null, access_expires_at: null });
+      return this.fail(run, new OwnAppError(code === 21001 ? 'blocked' : 'setup'));
     }
 
     const saved = await this.dataSource.transaction(async (manager) => {
       // 建表的时候用户断开了或卸载了：什么都不写
-      const rows: unknown[] = await manager.query('SELECT 1 FROM plugin_app_flows WHERE user_id = $1 AND plugin_id = $2 FOR UPDATE', [user.id, pluginId]);
+      const rows: unknown[] = await manager.query(
+        'SELECT 1 FROM plugin_app_flows WHERE user_id = $1 AND plugin_id = $2 AND run_id = $3 FOR UPDATE', [user.id, pluginId, run.runId]);
       if (!rows.length) return false;
       await manager.query(
         `INSERT INTO plugin_connections
@@ -259,20 +327,30 @@ export class PluginAppService {
       await manager.query('DELETE FROM plugin_app_flows WHERE user_id = $1 AND plugin_id = $2', [user.id, pluginId]);
       return true;
     });
-    if (saved) this.record(user.id, 'ok');
+    if (saved) return this.record(user.id, 'ok');
+    const app = this.appOf(flow);
+    if (app && flow.refresh_token_enc) await this.revoke(run, app, this.crypto!.decrypt(flow.refresh_token_enc));
   }
 
-  private async fail(target: Target, err: unknown): Promise<void> {
+  private async fail(run: Run, err: unknown): Promise<void> {
     const kind: OwnAppErrorKind = err instanceof OwnAppError ? err.kind : 'unreachable';
-    if (!(err instanceof OwnAppError)) this.logger.warn(`插件 ${target.pluginId} 连接出错：${errorKind(err)}`);
+    if (!(err instanceof OwnAppError)) this.logger.warn(`插件 ${run.pluginId} 连接出错：${errorKind(err)}`);
     const reason = REASONS.find((r) => r === kind) ?? 'unreachable';
-    await this.write(target, { phase: 'failed', reason, notice: null, device_code_enc: null, link: null, link_expires_at: null });
+    await this.write(run, { phase: 'failed', reason, notice: null, device_code_enc: null, link: null, link_expires_at: null });
     // 统计只用原有的几个取值；链接过期和原来一样不记
-    if (reason !== 'expired') this.record(target.user.id, reason === 'denied' ? 'denied' : reason === 'setup' ? 'setupFailed' : 'unavailable');
+    if (reason !== 'expired') this.record(run.user.id, reason === 'denied' ? 'denied' : reason === 'setup' ? 'setupFailed' : 'unavailable');
   }
 
   private record(userId: string, result: 'ok' | 'denied' | 'unavailable' | 'setupFailed'): void {
     void this.analytics.record(userId, 'account_connection', { provider: 'feishu', result });
+  }
+
+  private async revoke(run: Run, app: OwnApp, refreshToken: string): Promise<void> {
+    try {
+      await run.steps.revoke(app, refreshToken);
+    } catch (err) {
+      this.logger.warn(`插件 ${run.pluginId} 通知撤销没成：${errorKind(err)}`);
+    }
   }
 
   // ── 读写 ──────────────────────────────────────────────
@@ -302,21 +380,22 @@ export class PluginAppService {
     return rows[0] ?? null;
   }
 
-  /** 列名全部来自本文件。行已经被删掉（断开、卸载）就什么都不写 */
-  private async write({ user, pluginId }: Target, columns: Record<string, unknown>): Promise<void> {
+  /** 列名全部来自本文件。只写进自己这一次：行被删掉或换成了新的一次就什么都不写，返回 false */
+  private async write({ user, pluginId, runId }: Run, columns: Record<string, unknown>): Promise<boolean> {
     const names = Object.keys(columns);
-    await this.dataSource.query(
-      `UPDATE plugin_app_flows SET ${names.map((n, i) => `${n} = $${i + 3}`).join(', ')} WHERE user_id = $1 AND plugin_id = $2`,
-      [user.id, pluginId, ...names.map((n) => columns[n])],
+    const [, count]: [unknown, number] = await this.dataSource.query(
+      `UPDATE plugin_app_flows SET ${names.map((n, i) => `${n} = $${i + 4}`).join(', ')} WHERE user_id = $1 AND plugin_id = $2 AND run_id = $3`,
+      [user.id, pluginId, runId, ...names.map((n) => columns[n])],
     );
+    return count > 0;
   }
 
   /** 应用在对方那里没了：丢掉密钥，留着编号（卸载时还要提醒用户） */
-  private async forgetApp(target: Target): Promise<void> {
+  private async forgetApp(run: Run): Promise<void> {
     await this.dataSource.query(
-      'UPDATE plugin_connections SET app_secret_enc = NULL WHERE user_id = $1 AND plugin_id = $2', [target.user.id, target.pluginId],
+      'UPDATE plugin_connections SET app_secret_enc = NULL WHERE user_id = $1 AND plugin_id = $2', [run.user.id, run.pluginId],
     );
-    await this.write(target, { app_secret_enc: null, total_steps: 2 });
+    await this.write(run, { app_secret_enc: null, total_steps: 2 });
   }
 
   private appOf(row: { app_id: string | null; app_secret_enc: string | null } | null): OwnApp | null {
@@ -361,7 +440,7 @@ export class PluginAppService {
       link,
       ...this.labels(language),
       expiresText: link ? text('expiresIn', language, { n: Math.max(1, Math.ceil((flow.link_expires_at!.getTime() - Date.now()) / 60_000)) }) : null,
-      retryLabel: failed ? text(flow.reason === 'approval' ? 'approved' : 'retry', language) : null,
+      retryLabel: failed ? text(flow.reason === 'approval' ? 'approved' : flow.reason === 'setup' || flow.reason === 'unreachable' ? 'again' : 'retry', language) : null,
       reason: failed ? flow.reason : null,
       pollAfterMs: failed ? null : flow.interval_seconds * 1000,
     };

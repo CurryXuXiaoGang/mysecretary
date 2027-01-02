@@ -137,12 +137,8 @@ function makeConfig(values: Record<string, unknown>): Pick<ConfigService, 'get'>
 }
 
 describe('readFeishuConfig', () => {
-  it('缺少 app_id → null', () => {
-    expect(readFeishuConfig(makeConfig({ 'feishu.app_secret': 's' }))).toBeNull();
-  });
-
-  it('缺少 app_secret → null', () => {
-    expect(readFeishuConfig(makeConfig({ 'feishu.app_id': 'id' }))).toBeNull();
+  it('缺全局应用也返回配置：只影响老连接', () => {
+    expect(readFeishuConfig(makeConfig({}))).toMatchObject({ appId: '', appSecret: '', accountsUrl: 'https://accounts.feishu.cn' });
   });
 
   it('两者都有 → 返回 FeishuConfig，baseUrl 缺省 open.feishu.cn', () => {

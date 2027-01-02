@@ -61,7 +61,12 @@ export class FeishuNotesConnector implements AccountConnector {
     const existing = await this.targets.get(ctx.userId);
     if (existing && !draft.baseToken) {
       try {
-        await this.client.findNotesTable(token, existing.appToken);
+        const list = await this.client.listTables(token, existing.appToken);
+        // 存着的那张还在就用它（改过名也认得）；不在了按名字找，再没有就补一张
+        if (list.some((t) => t.table_id === existing.tableId)) return;
+        const found = list.find((t) => t.name === '笔记')?.table_id
+          ?? await this.client.addNotesTable(token, { appToken: existing.appToken, defaultTableId: null });
+        await this.targets.save(ctx.userId, { ...existing, tableId: found });
         return;
       } catch (err) {
         // 换了飞书账号或者表删掉了：新建。别的错照抛，免得多建一张
@@ -72,7 +77,7 @@ export class FeishuNotesConnector implements AccountConnector {
     let defaultTableId: string | null = null;
     let tableId: string | null = null;
     if (baseToken) {
-      tableId = await this.client.findNotesTable(token, baseToken);
+      tableId = (await this.client.listTables(token, baseToken)).find((t) => t.name === '笔记')?.table_id ?? null;
     } else {
       if (draft.requestedAt && Date.now() - draft.requestedAt.getTime() < REBUILD_WAIT_MS) throw new OwnAppError('setup');
       await save({ baseToken: null, baseUrl: null, requestedAt: new Date() });
@@ -90,6 +95,6 @@ export class FeishuNotesConnector implements AccountConnector {
   }
 
   private forbidden(err: unknown): boolean {
-    return err instanceof FeishuError && !(err instanceof FeishuAuthError) && (err.status === 403 || err.code === 91403);
+    return err instanceof FeishuError && !(err instanceof FeishuAuthError) && (err.status === 403 || err.code === 91403 || err.code === 1254302);
   }
 }

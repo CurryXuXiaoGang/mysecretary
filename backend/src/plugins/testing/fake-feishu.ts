@@ -10,9 +10,13 @@ import { createServer, type IncomingMessage } from 'node:http';
 export type FakeOutcome =
   | 'ok' | 'pending' | 'slow_down' | 'denied' | 'expired' | 'lark' | 'down'
   | '21001_code' | '21001_oauth' | '21001_object'
-  | 'approval' | 'gone' | 'no_scope' | 'no_refresh' | 'revoked';
+  | 'approval' | 'gone' | 'no_scope' | 'no_refresh' | 'revoked' | 'no_renew' | 'strange';
 
 export interface FakeNext {
+  /** 建多维表格的请求故意慢这么多毫秒 */
+  baseDelayMs?: number;
+  /** 第 1、2 步轮询的回答故意慢这么多毫秒 */
+  pollDelayMs?: number;
   begin: FakeOutcome; // 建应用的开始请求
   app: FakeOutcome; // 第 1 步轮询
   deviceAuth: FakeOutcome; // 要第 2 步链接
@@ -41,6 +45,8 @@ function failure(outcome: FakeOutcome): [number, unknown] | null {
     case 'approval': return [400, { code: 20010, msg: `The user does not have permission to use this app. ${LEAK}` }];
     case 'gone': return [400, { code: 20048, msg: `The specified app does not exist. ${LEAK}` }];
     case 'revoked': return [400, { code: 20064, error: 'invalid_grant', msg: `The refresh token has been revoked. ${LEAK}` }];
+    case 'no_renew': return [400, { code: 20074, error: 'invalid_request', msg: LEAK }];
+    case 'strange': return [400, { code: 12345, error: 'weird_thing', msg: LEAK }];
     case 'down': return [502, { msg: `bad gateway ${LEAK}` }];
     default: return null;
   }
@@ -50,6 +56,7 @@ export async function startFakeFeishu(port = 0) {
   const next: FakeNext = { ...DEFAULTS };
   const calls: FakeCall[] = [];
   const issued: string[] = []; // 发出去过的全部密钥和令牌
+  const tables = new Map<string, Array<{ table_id: string; name: string }>>();
   const bases = new Map<string, Array<{ record_id: string; fields: Record<string, unknown> }>>();
   let seq = 0;
   const make = (prefix: string) => {
@@ -94,7 +101,15 @@ export async function startFakeFeishu(port = 0) {
       }
       const records = bases.get(path.split('/')[5]);
       if (!records) return [403, { code: 91403, msg: 'Forbidden' }];
-      if (path.endsWith('/tables')) return [200, { code: 0, data: method === 'GET' ? { items: [] } : { table_id: make('tbl') } }];
+      if (path.endsWith('/tables')) {
+        const appToken = path.split('/')[5];
+        const list = tables.get(appToken) ?? [];
+        tables.set(appToken, list);
+        if (method === 'GET') return [200, { code: 0, data: { items: list } }];
+        const table = { table_id: make('tbl'), name: body.table.name as string };
+        list.push(table);
+        return [200, { code: 0, data: { table_id: table.table_id } }];
+      }
       if (path.endsWith('/records')) {
         const record = { record_id: make('rec'), fields: body.fields };
         records.unshift(record);
@@ -128,7 +143,10 @@ export async function startFakeFeishu(port = 0) {
       const form = isForm ? Object.fromEntries(new URLSearchParams(raw)) : {};
       const body = !isForm && raw ? JSON.parse(raw) : undefined;
       calls.push({ method: req.method ?? '', path, form, body, auth: req.headers.authorization ?? '' });
+      const delay = req.method === 'POST' && path === '/open-apis/bitable/v1/apps' ? next.baseDelayMs
+        : form.action === 'poll' || form.grant_type?.endsWith('device_code') ? next.pollDelayMs : 0;
       [status, json] = route(req.method ?? '', path, form, body);
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     }
     res.writeHead(status, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(json));
@@ -141,8 +159,11 @@ export async function startFakeFeishu(port = 0) {
     next,
     calls,
     issued,
+    renameTables(name: string) {
+      for (const list of tables.values()) for (const table of list) table.name = name;
+    },
     reset() {
-      Object.assign(next, DEFAULTS);
+      Object.assign(next, DEFAULTS, { baseDelayMs: 0, pollDelayMs: 0 });
       calls.length = 0;
     },
     close: () => new Promise<void>((resolve) => {

@@ -72,11 +72,10 @@ export class FeishuClient {
     return { appToken: app.app_token as string, url: app.url as string, defaultTableId: app.default_table_id as string };
   }
 
-  /** 多维表格里叫「笔记」的数据表；没有返回 null，整张表格不在了抛错 */
-  async findNotesTable(accessToken: string, appToken: string): Promise<string | null> {
+  /** 多维表格里的数据表；整张表格不在了抛错 */
+  async listTables(accessToken: string, appToken: string): Promise<Array<{ table_id: string; name: string }>> {
     const data = await this.callBusiness('GET', `/open-apis/bitable/v1/apps/${appToken}/tables?page_size=100`, accessToken, null);
-    const items = (data.items ?? []) as Array<{ table_id: string; name: string }>;
-    return items.find((t) => t.name === '笔记')?.table_id ?? null;
+    return (data.items ?? []) as Array<{ table_id: string; name: string }>;
   }
 
   /** 第二段：建数据表（五列，顺序和类型来自 contract.md），再删默认表 */

@@ -5,6 +5,7 @@ import { Entity, PrimaryColumn, Column } from 'typeorm';
 export class PluginAppFlow {
   @PrimaryColumn({ name: 'user_id', type: 'bigint' }) userId: string;
   @PrimaryColumn({ name: 'plugin_id', type: 'varchar', length: 40 }) pluginId: string;
+  @Column({ name: 'run_id', type: 'uuid', default: () => 'gen_random_uuid()' }) runId: string;
   @Column({ type: 'varchar', length: 16 }) phase: 'register' | 'authorize' | 'setup' | 'failed';
   @Column({ type: 'varchar', length: 16, nullable: true }) reason: string | null;
   @Column({ type: 'varchar', length: 16, nullable: true }) notice: string | null;

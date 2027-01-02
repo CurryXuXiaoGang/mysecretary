@@ -121,8 +121,9 @@ describe('FeishuNotesProvider: manifest', () => {
     expect(provider.manifest.dataLocation.en).toBe('Notes are stored in the "My Secretary Notes" Base in your own Feishu');
   });
 
-  it('willDo has 2 items with exact text', () => {
-    expect(provider.manifest.willDo).toHaveLength(2);
+  it('willDo has 3 items with exact text', () => {
+    expect(provider.manifest.willDo).toHaveLength(3);
+    expect(provider.manifest.willDo[2]).toEqual({ zh: '在你的飞书里建一个只给你用的应用', en: 'Create an app in your Feishu that is just for you' });
     expect(provider.manifest.willDo[0].zh).toBe('把你让它记的内容写进这张表');
     expect(provider.manifest.willDo[0].en).toBe('Write what you ask it to note into that Base');
     expect(provider.manifest.willDo[1].zh).toBe('读这张表里的笔记，用来列出和搜索');
@@ -133,8 +134,8 @@ describe('FeishuNotesProvider: manifest', () => {
     expect(provider.manifest.cannotDo).toHaveLength(2);
     expect(provider.manifest.cannotDo[0].zh).toBe('你的日程、聊天记录和其他插件的数据');
     expect(provider.manifest.cannotDo[0].en).toBe("Your schedule, chat history, or other plugins' data");
-    expect(provider.manifest.cannotDo[1].zh).toBe('你飞书里的其他文档和表格');
-    expect(provider.manifest.cannotDo[1].en).toBe('Other documents and Bases in your Feishu');
+    expect(provider.manifest.cannotDo[1].zh).toBe('你飞书里多维表格以外的文档、消息和日历');
+    expect(provider.manifest.cannotDo[1].en).toBe('Documents other than Bases, messages and calendars in your Feishu');
   });
 
   it('needsAccount = true, hasDailyCard = false', () => {

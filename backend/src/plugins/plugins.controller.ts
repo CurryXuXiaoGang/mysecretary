@@ -132,7 +132,9 @@ export class PluginsController {
   async uninstall(@CurrentUser() user: User, @Param('id') id: string): Promise<{ installed: false }> {
     try {
       const provider = await this.directory.getStored(id, audienceOf(user), user.isTest === true);
+      const revoke = await this.connections?.revoker(user.id, id);
       await this.installations.uninstall(user.id, provider);
+      await revoke?.(); // 提交之后才通知对方撤销，失败不影响卸载
       return { installed: false };
     } catch (err) {
       throw toHttpException(err);

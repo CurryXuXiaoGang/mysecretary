@@ -292,36 +292,46 @@ export class PluginConnectionService {
     return { connected: true };
   }
 
-  /** 用全局应用的老连接 */
+  /** 还在用全局应用的老连接。失效以后的重新连接走两步，不算 */
   async isLegacy(userId: string, pluginId: string): Promise<boolean> {
     const rows: unknown[] = await this.dataSource.query(
-      'SELECT 1 FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2 AND app_id IS NULL', [userId, pluginId],
+      'SELECT 1 FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2 AND app_id IS NULL AND status = \'connected\'', [userId, pluginId],
     );
     return rows.length > 0;
   }
 
   /** 删掉令牌、应用密钥和没连完的；用户自己的应用尽力通知对方撤销，通知不到也照样断开 */
   async disconnect(userId: string, pluginId: string): Promise<void> {
-    type Row = { app_id: string | null; app_secret_enc: string | null; refresh_token_enc: string | null };
-    const rows: Row[] = [];
+    const revoke = await this.revoker(userId, pluginId);
     for (const table of ['plugin_connections', 'plugin_app_flows']) {
-      const [deleted]: [Row[], number] = await this.dataSource.query(
-        `DELETE FROM ${table} WHERE user_id = $1 AND plugin_id = $2 RETURNING *`,
-        [userId, pluginId],
-      );
-      rows.push(...deleted);
+      await this.dataSource.query(`DELETE FROM ${table} WHERE user_id = $1 AND plugin_id = $2`, [userId, pluginId]);
     }
+    await revoke();
+  }
+
+  /** 删之前先记下要撤销的令牌；返回的函数在删完之后调，从不抛错 */
+  async revoker(userId: string, pluginId: string): Promise<() => Promise<void>> {
     const connector = this.directory.official(pluginId)?.account?.connector;
     const steps = connector && !isKeyConnector(connector) ? connector.ownApp : undefined;
-    if (!steps || !this.crypto) return;
-    for (const r of rows) {
-      if (!r.app_id || !r.app_secret_enc || !r.refresh_token_enc) continue;
-      try {
-        await steps.revoke({ appId: r.app_id, appSecret: this.crypto.decrypt(r.app_secret_enc) }, this.crypto.decrypt(r.refresh_token_enc));
-      } catch (err) {
-        this.logger.warn(`插件 ${pluginId} 通知撤销没成：${errorKind(err)}`);
-      }
+    const crypto = this.crypto;
+    if (!steps || !crypto) return async () => {};
+    const rows: { app_id: string; app_secret_enc: string; refresh_token_enc: string }[] = [];
+    for (const table of ['plugin_connections', 'plugin_app_flows']) {
+      rows.push(...await this.dataSource.query(
+        `SELECT app_id, app_secret_enc, refresh_token_enc FROM ${table}
+          WHERE user_id = $1 AND plugin_id = $2 AND app_id IS NOT NULL AND app_secret_enc IS NOT NULL AND refresh_token_enc IS NOT NULL`,
+        [userId, pluginId],
+      ) as typeof rows);
     }
+    return async () => {
+      for (const r of rows) {
+        try {
+          await steps.revoke({ appId: r.app_id, appSecret: crypto.decrypt(r.app_secret_enc) }, crypto.decrypt(r.refresh_token_enc));
+        } catch (err) {
+          this.logger.warn(`插件 ${pluginId} 通知撤销没成：${errorKind(err)}`);
+        }
+      }
+    };
   }
 
   /**
@@ -409,11 +419,13 @@ export class PluginConnectionService {
     };
   }
 
-  /** 夜里续期：续期凭证剩得不多了就换一份。另一个实例刚续过就什么都不做 */
-  async renew(userId: string, provider: PluginProvider, refreshWithin: number): Promise<void> {
+  /** 夜里续期：续期凭证剩得不多了就换一份。另一个实例刚续过就什么都不做，返回 false */
+  async renew(userId: string, provider: PluginProvider, refreshWithin: number): Promise<boolean> {
     const connector = provider.account?.connector;
-    if (!this.crypto || !connector || isKeyConnector(connector)) return;
-    await this.renewLocked(userId, provider.manifest.id, connector, { refreshWithin });
+    if (!this.crypto || !connector || isKeyConnector(connector)) return false;
+    let renewed = false;
+    await this.renewLocked(userId, provider.manifest.id, connector, { refreshWithin }, () => { renewed = true; });
+    return renewed;
   }
 
   /**
@@ -425,6 +437,7 @@ export class PluginConnectionService {
     pluginId: string,
     connector: AccountConnector,
     due: { accessWithin?: number; refreshWithin?: number },
+    onRenewed?: () => void,
   ): Promise<string> {
     const crypto = this.crypto!;
     // reauthNeeded 在事务内设为 true，使事务外的 catch 能在回滚后写 needs_reauth
@@ -484,6 +497,7 @@ export class PluginConnectionService {
             pluginId,
           ],
         );
+        onRenewed?.();
         return tokenSet.accessToken;
       });
     } catch (err) {

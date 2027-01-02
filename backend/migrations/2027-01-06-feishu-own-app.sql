@@ -7,6 +7,7 @@ ALTER TABLE plugin_connections ADD COLUMN IF NOT EXISTS app_secret_enc text;
 CREATE TABLE IF NOT EXISTS plugin_app_flows (
   user_id            bigint      NOT NULL,
   plugin_id          varchar(40) NOT NULL,
+  run_id             uuid        NOT NULL DEFAULT gen_random_uuid(),
   phase              varchar(16) NOT NULL,
   reason             varchar(16),
   notice             varchar(16),
