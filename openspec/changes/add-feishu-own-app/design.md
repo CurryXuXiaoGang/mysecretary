@@ -78,9 +78,9 @@ type Flow = {
 
 `notes`（重新授权）只有第 3 条。
 
-`disconnectNote`：断开后秘书不能再读写你的飞书笔记，记下的笔记不会删。我们会删掉保存的密钥，并通知飞书取消授权，偶尔可能通知不到。飞书里为你建的应用「我的秘书」，要你自己去删。 / After disconnecting, your assistant can no longer read or write your Feishu notes. Your notes stay. We delete the saved secret and tell Feishu to revoke access, which occasionally may not get through. Delete the "我的秘书" app in Feishu yourself.
+`disconnectNote`：断开后秘书不能再读写你的飞书笔记，记下的笔记不会删。我们会删掉保存的密钥，并通知飞书取消授权，偶尔可能通知不到。飞书里为你建的应用「我的秘书」，要你自己去删。 / After disconnecting, your assistant can no longer read or write your Feishu notes. Your notes stay. We delete the saved secret and tell Feishu to revoke access, which occasionally may not get through. Delete the app we created for you in Feishu yourself.
 
-`uninstallNote`：已经拿到应用编号时「飞书里为你建的应用「我的秘书」不会跟着删，要你自己去删。 / The "我的秘书" app in Feishu isn't removed. Delete it there yourself.」；还在第 1 步时「如果你已经在飞书里点过确认，那里会有一个应用「我的秘书」，要你自己去删。 / If you already confirmed in Feishu, there is a "我的秘书" app there. Delete it yourself.」
+`uninstallNote`：已经拿到应用编号时「飞书里为你建的应用「我的秘书」不会跟着删，要你自己去删。 / The app we created for you in Feishu isn't removed. Delete it there yourself.」；还在第 1 步时「如果你已经在飞书里点过确认，那里会有一个应用「我的秘书」，要你自己去删。 / If you already confirmed in Feishu, there is an app we created there. Delete it yourself.」
 
 按钮和提示：再试一次 / Try again（`setup`、`unreachable` 两种失败用它，不用「重新开始」）；打开飞书 / Open Feishu；我做完了，查一下 / I'm done, check now；用手机飞书扫一扫 / Scan with Feishu on your phone；链接 {n} 分钟内有效 / Link valid for {n} minutes；重新开始 / Start over；已经批准了，继续 / Approved, continue。
 
@@ -101,7 +101,7 @@ type Flow = {
 | expired | 链接过期了 / The link expired | 没有等到你在飞书里确认。重新开始就会给新链接。 / We didn't get your confirmation in time. Start over for a new link. | 重新开始 |
 | denied | 你点了拒绝 / You declined | 没有连接。想连的话重新开始，在飞书里点同意。 / Nothing was connected. Start over and agree in Feishu. | 重新开始 |
 | blocked | 飞书不让这个账号用 / Feishu blocks this account | 飞书的安全策略拦住了这个账号（豆包账号常见）。换一个飞书账号，或者在飞书里免费建一个团队、切到那个团队后再试。 / Feishu's security policy blocks this account (common with Doubao accounts). Use another Feishu account, or create a free team in Feishu, switch to it and try again. | 重新开始 |
-| approval | 等公司管理员批准 / Waiting for your admin | 你们公司要审批新应用。请管理员批准「我的秘书」，批准后回来接着走。 / Your company reviews new apps. Ask an admin to approve "我的秘书", then come back and continue. | 已经批准了，继续 |
+| approval | 等公司管理员批准 / Waiting for your admin | 你们公司要审批新应用。请管理员批准「我的秘书」，批准后回来接着走。 / Your company reviews new apps. Ask an admin to approve the new app, then come back and continue. | 已经批准了，继续 |
 | lark | 暂不支持 Lark 国际版 / Lark isn't supported yet | 请用飞书账号连接。 / Please connect with a Feishu account. | 重新开始 |
 | scope | 没有拿到需要的权限 / Missing permission | 需要「读写多维表格」和保持登录两项权限。重新开始，在飞书里全部同意。 / We need access to Bases and to stay signed in. Start over and agree to both. | 重新开始 |
 | unreachable | 现在连不上飞书 / Can't reach Feishu | 是网络问题，过一会儿再试。 / This is a network problem. Try again shortly. | 重新开始 |
