@@ -79,10 +79,10 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('设置页', () => {
-  it('点昵称进设置，返回回主页；显示余额和说明，没有语音、日历权限', async () => {
+  it('从导航栏进设置再回主页；显示余额和说明，没有语音、日历权限', async () => {
     signIn();
     await open('/');
-    await click(screen.getByRole('link', { name: '阿明' }));
+    await click(screen.getByRole('link', { name: '设置' }));
     expect(path()).toBe('/settings');
     expect(screen.getByText('128 点')).toBeTruthy();
     expect(screen.getByRole('link', { name: /128 点/ }).getAttribute('href')).toBe('/billing');
@@ -90,7 +90,7 @@ describe('设置页', () => {
     expect(document.body.textContent).not.toMatch(/语音|日历权限/);
     expect(screen.getByRole('link', { name: '用户协议' }).getAttribute('href')).toBe('https://curryxu.com/legal/terms');
     expect(screen.getByRole('link', { name: '隐私政策' }).getAttribute('href')).toBe('https://curryxu.com/legal/privacy');
-    await click(screen.getByRole('link', { name: '返回' }));
+    await click(screen.getByRole('link', { name: '聊天' }));
     expect(path()).toBe('/');
   });
   it('Scenario 看得出能充值：点数那一行带「充值」，换成英文是「Top up」', async () => {
@@ -109,24 +109,24 @@ describe('设置页', () => {
     await type(screen.getByLabelText('语言'), 'en');
     expect(document.title).toBe('mysecretary');
   });
-  it('昵称为空时顶栏显示「用户」', async () => {
+  it('昵称为空时显示「用户」', async () => {
     accounts.u1.nickname = null;
     signIn();
-    await open('/');
-    expect(screen.getByRole('link', { name: '用户' })).toBeTruthy();
+    await open('/settings');
+    expect(button(/^用户 ✎/)).toBeTruthy();
   });
-  it('改昵称：设置页和主页顶栏都更新；聊天草稿还在，不重新问候', async () => {
+  it('改昵称：设置页更新；聊天草稿还在，不重新问候', async () => {
     signIn();
     await open('/');
     await type(screen.getByRole('textbox'), '没发出去');
-    await click(screen.getByRole('link', { name: '阿明' }));
+    await click(screen.getByRole('link', { name: '设置' }));
     await click(button(/阿明/));
     await type(within(dialog()).getByRole('textbox'), '  小红 ');
     await click(inDialog('保存'));
     expect(patches()).toEqual([{ nickname: '小红' }]);
     expect(screen.queryByRole('dialog')).toBeNull();
-    await click(screen.getByRole('link', { name: '返回' }));
-    expect(screen.getByRole('link', { name: '小红' })).toBeTruthy();
+    expect(button(/^小红 ✎/)).toBeTruthy();
+    await click(screen.getByRole('link', { name: '聊天' }));
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('没发出去');
   });
   it.each([['   ', '请输入名字'], ['字'.repeat(21), '名字最多 20 个字符'], ['a\tb', '名字不能包含换行']])(
@@ -284,10 +284,11 @@ describe('头像', () => {
     expect(USER_AVATARS).toHaveLength(12);
     for (const a of [...AI_AVATARS, ...USER_AVATARS]) expect(a.src && a.zh && a.en, a.id).toBeTruthy();
   });
-  it('没选过显示默认；气泡两侧和顶栏都有头像', async () => {
+  it('没选过显示默认；气泡两侧和导航栏都有头像', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width'), addEventListener() {}, removeEventListener() {} }));
     signIn();
     const { container } = await open('/');
-    expect(avatarOf(container.querySelector('header'))).toBe('suit_1');
+    expect(avatarOf(container.querySelector('.appnav'))).toBe('suit_1');
     expect(avatarOf(screen.getByText('回复').closest('.msg'))).toBe('suit_1');
     expect(avatarOf(screen.getByText('我说').closest('.msg'))).toBe('owner_1');
   });
@@ -356,8 +357,9 @@ describe('头像', () => {
       get.resolve(json(accounts.u1));
       patch.resolve(json({ success: true, user: { ...accounts.u1, workEndTime: '19:00' } }));
     });
-    expect(screen.getByRole('link', { name: '别人' })).toBeTruthy();
-    expect(screen.queryByRole('link', { name: '阿明' })).toBeNull();
+    await click(screen.getByRole('link', { name: '设置' }));
+    expect(button(/^别人 ✎/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^阿明 ✎/ })).toBeNull();
   });
 });
 

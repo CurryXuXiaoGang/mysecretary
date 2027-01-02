@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { NavigateFunction, Route, Routes, useNavigate } from 'react-router-dom';
 import { ChatProvider } from './chat/store';
 import { setLang } from './i18n';
+import { AppNav } from './nav/AppNav';
 import { Home } from './pages/Home';
 import { TaskPage } from './pages/TaskPage';
 import { MemoryRouter } from './testRouter';
@@ -54,7 +55,7 @@ const show = async (at = '/') => {
   render(
     <MemoryRouter initialEntries={[at]}>
       <ChatProvider>
-        <Routes><Route path="/" element={<Home user={me} />} /><Route path="/task/:id" element={<TaskPage user={me} />} /><Route path="*" element={<p>别处</p>} /></Routes>
+        <Routes><Route path="/" element={<><AppNav user={me} /><Home user={me} /></>} /><Route path="/task/:id" element={<TaskPage user={me} />} /><Route path="*" element={<p>别处</p>} /></Routes>
         <Probe />
       </ChatProvider>
     </MemoryRouter>,
@@ -65,7 +66,7 @@ const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsyn
 const input = () => screen.getByRole('textbox') as HTMLTextAreaElement;
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const query = (name: string) => screen.queryByRole('button', { name });
-const tap = async (name: string) => { await later(600); await act(async () => { fireEvent.click(button(name)); }); await settle(); };
+const tap = async (name: string) => { await later(600); await act(async () => { fireEvent.click(screen.queryByRole('link', { name }) ?? button(name)); }); await settle(); };
 const type = (value: string) => fireEvent.change(input(), { target: { value } });
 const text = () => document.body.textContent!;
 const allow = async () => { io.allow(); await settle(); };

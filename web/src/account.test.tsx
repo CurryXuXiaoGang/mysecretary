@@ -5,7 +5,7 @@ import { App } from './App';
 import { setLang } from './i18n';
 import { resetSession, signIn } from './testSession';
 import { testMode } from './api';
-import { MemoryRouter } from './testRouter';
+import { browserBack, MemoryRouter } from './testRouter';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -42,7 +42,7 @@ const fail = () => Promise.reject(new TypeError('offline'));
 const defer = () => { let resolve!: (r: Response) => void; const promise = new Promise<Response>((r) => { resolve = r; }); return { promise, resolve }; };
 const bubble = (text: string) => screen.getByText(text).closest('.bubble') as HTMLElement;
 const copyIn = (el: Element) => within(el as HTMLElement).getByRole('button', { name: '复制' });
-const openChat = async () => { await open('/'); await click(button('聊天')); };
+const openChat = async () => { await open('/'); await click(link('聊天')); };
 
 beforeEach(() => {
   localStorage.clear();
@@ -93,8 +93,8 @@ describe('意见反馈', () => {
     expect(posts()).toEqual([{ content: '打不开', category: 'idea' }]);
     expect(path()).toBe('/settings');
     expect(screen.getByText('已收到，感谢反馈')).toBeTruthy();
-    await click(link('返回'));
-    await click(link('阿明'));
+    await click(link('聊天'));
+    await click(link('设置'));
     expect(screen.queryByText('已收到，感谢反馈')).toBeNull();
   });
   it.each([
@@ -237,13 +237,13 @@ describe('聊天里的插件卡片和每日卡片', () => {
   const shown = (tab: Pick<typeof screen, 'queryAllByText'> = screen) => tab.queryAllByText('每日卡片').map((x) => x.parentElement!.textContent);
   beforeEach(() => { history = [message('s1', 2, '看下面', { pluginCards: [card('ai-news', [{ type: 'text', text: '新模型发布' }])] })]; });
 
-  it('「打开插件」进插件自己的页面，返回还是聊天', async () => {
+  it('「打开插件」进插件自己的页面，浏览器后退还是聊天', async () => {
     intercept = shelf(true);
     await openChat();
     await click(link('打开插件'));
     expect(path()).toBe('/plugin/ai-news');
     expect(screen.getByRole('heading', { name: '今日 AI 新闻' })).toBeTruthy();
-    await click(button('返回'));
+    await browserBack(); await act(async () => {});
     expect(screen.getByText('新模型发布')).toBeTruthy();
   });
   it('插件已经卸载：卡片还在，「打开插件」到它的详情页', async () => {
@@ -263,7 +263,7 @@ describe('聊天里的插件卡片和每日卡片', () => {
     };
     await openChat();
     expect(shown()).toEqual(['u1 的插件每日卡片']);
-    await click(link('阿明'));
+    await click(link('设置'));
     await click(button('切换到测试账户'));
     expect(shown()).toEqual(['t1 的插件每日卡片']);
     await click(button('切回我的账户'));
@@ -279,16 +279,16 @@ describe('聊天里的插件卡片和每日卡片', () => {
     });
     // 取到时用户不在聊天前：怎么离开，怎么回来
     const ways: [string, () => Promise<void>, () => Promise<void>][] = [
-      ['在设置页', () => click(link('阿明')), () => click(link('返回'))],
-      ['在设置页切走又切回来', async () => { await click(link('阿明')); await turnTo('hidden'); await turnTo('visible'); }, () => click(link('返回'))],
-      ['在看日历', () => click(button('日历')), () => click(button('聊天'))],
+      ['在设置页', () => click(link('设置')), () => click(link('聊天'))],
+      ['在设置页切走又切回来', async () => { await click(link('设置')); await turnTo('hidden'); await turnTo('visible'); }, () => click(link('聊天'))],
+      ['在看日历', () => click(link('日历')), () => click(link('聊天'))],
       ['切到了别的浏览器标签页', () => turnTo('hidden'), () => turnTo('visible')],
     ];
     const reopen = async () => { cleanup(); vi.restoreAllMocks(); await openChat(); }; // 关掉标签页，过一会儿再打开
     const tab = async () => {
       const view = within(render(<MemoryRouter><App /></MemoryRouter>).container);
       await flush();
-      await click(view.getByRole('button', { name: '聊天' }));
+      await click(view.getByRole('link', { name: '聊天' }));
       return view;
     };
     beforeEach(() => {
@@ -325,18 +325,18 @@ describe('聊天里的插件卡片和每日卡片', () => {
       await openChat();
       await arrive();
       vi.setSystemTime(new Date(2026, 11, 25, 8));
-      await click(link('阿明'));
-      await click(link('返回'));
+      await click(link('设置'));
+      await click(link('聊天'));
       expect(shown()).toEqual(['24 日的新闻每日卡片', '25 日的新闻每日卡片']);
       await reopen();
       expect(shown()).toEqual([]);
     });
     it('昨天取到时用户不在、今天才回来：出现的是今天的', async () => {
       await openChat();
-      await click(link('阿明'));
+      await click(link('设置'));
       await arrive();
       vi.setSystemTime(new Date(2026, 11, 25, 8));
-      await click(link('返回'));
+      await click(link('聊天'));
       expect(shown()).toEqual(['25 日的新闻每日卡片']);
     });
     it('两个标签页同时打开：只有一个显示', async () => {
@@ -346,20 +346,20 @@ describe('聊天里的插件卡片和每日卡片', () => {
     });
     it('取到时这个标签页在设置页，另一个标签页显示过了：回来不再显示', async () => {
       const here = await tab();
-      await click(here.getByRole('link', { name: '阿明' }));
+      await click(here.getByRole('link', { name: '设置' }));
       await arrive();
       expect(shown(await tab())).toEqual(['24 日的新闻每日卡片']);
-      await click(here.getByRole('link', { name: '返回' }));
+      await click(here.getByRole('link', { name: '聊天' }));
       expect(shown(here)).toEqual([]);
     });
     it('卡片还在等着，又取了一次没取到：等着的那张不丢', async () => {
       await openChat();
-      await click(button('日历'));
+      await click(link('日历'));
       await arrive();
       fails = true;
-      await click(link('阿明'));
-      await click(link('返回'));
-      await click(button('聊天'));
+      await click(link('设置'));
+      await click(link('聊天'));
+      await click(link('聊天'));
       expect(shown()).toEqual(['24 日的新闻每日卡片']);
     });
   });

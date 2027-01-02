@@ -32,8 +32,8 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const link = (name: string | RegExp) => screen.getByRole('link', { name });
 // 主页停在上次的标签（别的用例可能停在日历）
 const say = async (text: string) => {
-  const tab = screen.queryByRole('button', { name: '聊天' });
-  if (tab) await click(tab);
+  const tab = screen.queryByRole('link', { name: '聊天' });
+  if (tab && document.querySelector('.app > .cols')) await click(tab);
   await act(async () => { fireEvent.change(screen.getByRole('textbox'), { target: { value: text } }); });
   await click(button('发送'));
 };
@@ -98,7 +98,7 @@ const triggers: Record<EventName, () => Promise<void>> = {
   },
   screen_view: async () => {
     await open();
-    await click(link('阿明'));
+    await click(link('设置'));
     expect(props('screen_view')).toEqual([{ screen: '/' }, { screen: '/settings', from: '/' }]);
   },
   app_error: async () => {
@@ -148,11 +148,11 @@ const triggers: Record<EventName, () => Promise<void>> = {
   },
   calendar_viewed: async () => {
     await open();
-    await click(button('日历'));
+    await click(link('日历'));
     await click(button('下个月'));
     await act(async () => { await new Promise((r) => setTimeout(r, 400)); }); // 翻月后自动选中那一天，不记 day
     await click(button('15'));
-    await click(button('日历')); // 已经在日历上，再点不算
+    await click(link('日历')); // 已经在日历上，再点不算
     expect(props('calendar_viewed')).toEqual([{ view: 'month' }, { view: 'month' }, { view: 'day' }]);
   },
   billing_viewed: async () => {
@@ -237,7 +237,7 @@ describe('续期被拒', () => {
     recover();
     cleanup();
     await open();
-    await click(link('阿明'));
+    await click(link('设置'));
     expect(localStorage.getItem('usageAccount')).toBe('u1');
     expect(queued().map((e) => e.name)).toContain('screen_view');
   });
@@ -249,7 +249,7 @@ describe('续期被拒', () => {
     expect(stored()).toEqual([]);
     recover();
     await comeBack();
-    await click(link('阿明'));
+    await click(link('设置'));
     expect([localStorage.getItem('usageAccount'), queued().map((e) => e.name)]).toEqual(['u1', ['screen_view']]);
   });
   it('续期时服务端出错：记录留着', async () => {

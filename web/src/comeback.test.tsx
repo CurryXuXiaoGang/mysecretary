@@ -174,6 +174,7 @@ describe('换回来就是最新的', () => {
     expect(text()).toContain('早就说过的话');
     me = { ...me, id: 'other', nickname: '阿红' };
     await see('visible');
+    await click(screen.getByRole('link', { name: '设置' }));
     expect(text()).toContain('阿红');
   });
 
@@ -268,13 +269,13 @@ describe('换回来就是最新的', () => {
       await comeBack();
     };
     const finish = async () => { await act(async () => { reply.enqueue(new TextEncoder().encode('data: {"type":"done"}\n\n')); reply.close(); }); await settle(); };
-    await leaveMidReply(/阿明/);
+    await leaveMidReply(/^设置$/);
     expect(text()).toContain('10 点');
     balance = 8; // 回复完才扣
     await finish();
     expect(text()).toContain('8 点');
     cleanup();
-    await leaveMidReply(/阿明/, /复盘/);
+    await leaveMidReply(/^设置$/, /复盘/);
     expect(text()).toContain('打勾 27 件');
     done = 28;
     await finish();

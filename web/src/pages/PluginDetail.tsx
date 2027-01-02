@@ -17,7 +17,7 @@ import { isUrl } from '../plugins/url';
 import { RingsHere } from '../reminders/RemindHere';
 import { useAction } from '../plugins/useAction';
 import { useConnectResult } from '../plugins/useConnectResult';
-import { PageHeader } from './PageHeader';
+import { PageHeader, useUp } from './PageHeader';
 
 // 授权没成功的原因。成功（ok）不在这里：连没连上只看服务端给的状态
 const refusals = new Map<string | null, Key>([
@@ -116,9 +116,10 @@ function Detail({ id, userId }: { id: string; userId: string }) {
   }, reload);
   // 第三方的页面还在加载时点返回，就是不去了。要在换地址之前停下加载：换了再停就晚了，看到列表以后又会被带走。
   // 别的时候不能停：聊天里正在输出的回复也会被掐断。浏览器自己的后退不用管，它会取消加载
+  const up = useUp('pluginsTitle');
   const back = () => {
     if (leaving.current) window.stop();
-    navigate('/plugins', { state });
+    up();
   };
   // 那句话写进聊天的输入框，由用户自己点发送。发之前常要加一句（「我只有周二周四有空」），发一句也要扣点
   const startPractice = (say: string) => {
@@ -130,7 +131,7 @@ function Detail({ id, userId }: { id: string; userId: string }) {
   const problem = (failure || error) && <p className="error" role="alert">{failure || error}{error && <> {retry}</>}</p>;
   return (
     <div className="page">
-      <PageHeader title={plugin?.name ?? t('pluginsTitle')} onBack={back} />
+      <PageHeader title={plugin?.name ?? t('pluginsTitle')} parent="pluginsTitle" onBack={back} />
       <div className="plugins">
         {missing && <p>{t('pluginNotFound')}</p>}
         {!plugin && !missing && (error ? <p className="error">{error} {retry}</p> : <p className="weak">{t('loading')}</p>)}

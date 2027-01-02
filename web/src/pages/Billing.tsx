@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError, browser, sameUser } from '../api';
 import { keepOrder } from '../billing/lastOrder';
 import { useTopup } from '../billing/useTopup';
@@ -32,10 +31,6 @@ function when(at: string | null) {
 const Lines = ({ of }: { of: Key[] }) => <ul className="rules">{of.map((k) => <li key={k}>{t(k)}</li>)}</ul>;
 
 export function Billing({ userId }: { userId: string }) {
-  const navigate = useNavigate();
-  const { key, state } = useLocation();
-  // 直接打开的、从支付宝回来的，没有可以回去的上一页
-  const direct = key === 'default' || state?.direct === true;
   const quota = useLoad<{ balance: number; estimatedReplies: number }>('/billing/quota');
   const packages = useLoad<Package[]>('/billing/packages');
   const records = useLoad<{ orders: Past[] }>('/billing/orders');
@@ -127,7 +122,7 @@ export function Billing({ userId }: { userId: string }) {
 
   return (
     <div className="page builderpage">
-      <PageHeader title={t('billingPageTitle')} onBack={direct ? () => navigate('/', { replace: true }) : undefined} />
+      <PageHeader title={t('billingPageTitle')} parent="settingsTitle" />
       <div className="topup grow">
         <div role="status">
           {topup && (

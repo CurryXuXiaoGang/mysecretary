@@ -10,7 +10,7 @@ const EMAIL = 'support@curryxu.com';
 export function About({ user }: { user: User }) {
   return (
     <div className="page settings">
-      <PageHeader title={t('aboutUs')} />
+      <PageHeader title={t('aboutUs')} parent="settingsTitle" />
       <div className="hero">
         <Avatar kind="assistant" id={user.assistantAvatar} size={80} />
         <div className="product">{t('productName')}</div>

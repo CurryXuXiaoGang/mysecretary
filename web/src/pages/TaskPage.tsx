@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { hm, normalize, statusKind } from '../calendar/model';
 import { NotesText } from '../calendar/NotesText';
@@ -15,6 +15,8 @@ import { onTap } from '../onTap';
 import { GoalBrief, Task, TaskDetail, User } from '../types';
 import { GoalMarks } from './ReviewGoals';
 import { goalKinds } from './reviewText';
+import { PageHeader, useBack } from './PageHeader';
+import { cameFrom } from '../nav/cameFrom';
 
 // 目标的层级：季是后加的，编号 5
 const levels: Record<number, Key> = { 1: 'levelYear', 5: 'levelQuarter', 2: 'levelMonth', 3: 'levelWeek' };
@@ -219,10 +221,9 @@ function Linked({ linked }: { linked: NonNullable<TaskDetail['linked']> }) {
 }
 
 function Detail({ id, user }: { id: string; user: User }) {
-  const navigate = useNavigate();
-  const { key } = useLocation();
-  // 直接打开这个地址时没有上一页
-  const back = () => (key === 'default' ? navigate('/', { replace: true }) : navigate(-1));
+  const back = useBack('/'); // 删掉以后回上一页；直接打开的回主页
+  const came = cameFrom(useLocation().key);
+  const parent = came === '/review' ? 'reviewTitle' : came?.startsWith('/task/') ? 'detailTitle' : 'navHome';
   const valid = /^\d{1,18}$/.test(id);
   const detail = useLoad<TaskDetail & { ancestors?: Record<string, unknown>[]; error?: string }>(valid ? `/tasks/${id}` : null);
   const { replies, loadHistory, refresh, messages } = useChat();
@@ -235,11 +236,9 @@ function Detail({ id, user }: { id: string; user: User }) {
   const ancestors = (task?.ancestors ?? []).map(normalize).filter((a) => a.id !== task?.id);
   return (
     <div className="app page">
-      <header className="bar row">
-        <button aria-label={t('back')} onClick={onTap(back)}>‹</button>
-        <h2 className="grow">{t('detailTitle')}</h2>
+      <PageHeader title={t('detailTitle')} parent={parent}>
         {task?.level === 4 && !deleted && <button disabled={pending} onClick={remove}>{t('remove')}</button>}
-      </header>
+      </PageHeader>
       <div className="detail">
         {detail.error && <p className="error">{detail.error} <button onClick={() => detail.reload()}>{t('retry')}</button></p>}
         {(!valid || detail.data?.error) && <p>{t('notFound')}</p>}

@@ -40,7 +40,7 @@ export function Feedback({ onSent }: { onSent: () => void }) {
 
   return (
     <div className="page">
-      <PageHeader title={t('feedback')} />
+      <PageHeader title={t('feedback')} parent="settingsTitle" />
       <form className="form" onSubmit={submit}>
         <p className="weak">{t('feedbackBody')}</p>
         <textarea rows={8} maxLength={MAX} autoFocus aria-label={t('feedbackHint')} placeholder={t('feedbackHint')}

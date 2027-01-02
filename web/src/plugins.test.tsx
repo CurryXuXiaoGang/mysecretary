@@ -138,28 +138,27 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('插件入口', () => {
-  it('从主页顶栏进列表，返回回到主页，没发出的草稿还在', async () => {
+  it('从导航栏进列表，再回主页，没发出的草稿还在', async () => {
     await open('/');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '写到一半' } });
     await click(link('插件'));
     expect(path()).toBe('/plugins');
     expect(screen.getByText('每日AI新闻')).toBeTruthy();
-    await click(button('返回'));
+    await click(link('聊天'));
     expect(path()).toBe('/');
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('写到一半');
   });
-  it('从设置页进列表，返回回到设置页', async () => {
+  it('从设置页进列表，后退回到设置页', async () => {
     await open('/');
-    await click(link('阿明'));
-    await click(link(/^插件/));
+    await click(link('设置'));
+    await click(link('插件'));
     expect(path()).toBe('/plugins');
-    await click(button('返回'));
+    await browserBack(); await flush();
     expect(path()).toBe('/settings');
   });
-  it('直接打开列表地址，返回去主页', async () => {
+  it('列表是导航栏里的一页，没有返回按钮', async () => {
     await open('/plugins');
-    await click(button('返回'));
-    expect(path()).toBe('/');
+    expect(screen.queryByRole('button', { name: '返回' })).toBeNull();
   });
 });
 
@@ -223,12 +222,12 @@ describe('详情页的「开始练」', () => {
   it('Scenario 手机浏览器上次停在日历：换到聊天，不放光标；再切到日历是今天', async () => {
     device({ touch: true });
     await open('/');
-    await click(button('日历'));
+    await click(link('日历'));
     await pickAnother();
     expect(onToday()).toBe(false);
     await start();
-    expect([button('聊天').getAttribute('aria-pressed'), box().value, document.activeElement === box()]).toEqual(['true', START, false]);
-    await click(button('日历'));
+    expect([link('聊天').getAttribute('aria-current'), box().value, document.activeElement === box()]).toEqual(['page', START, false]);
+    await click(link('日历'));
     expect(onToday()).toBe(true);
   });
   it('电脑上日历选着别的日期：回到今天，发出去的不带那天', async () => {
@@ -252,10 +251,10 @@ describe('详情页的「开始练」', () => {
   it('只在点了的那一次换到聊天：之后停在日历，去别的页面再回来还是日历', async () => {
     await open('/');
     await start();
-    await click(button('日历'));
+    await click(link('日历'));
     await click(link('插件'));
-    await click(button('返回'));
-    expect(button('日历').getAttribute('aria-pressed')).toBe('true');
+    await click(link('日历'));
+    expect(link('日历').getAttribute('aria-current')).toBe('page');
   });
   it('Scenario 刷新以后：输入框是空的；浏览器里、网址里、历史里都没有存这句话', async () => {
     await open('/plugins/u-9');
@@ -385,9 +384,9 @@ describe('授权没成功，回到列表', () => {
     expect(screen.getByText('每日AI新闻')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
-  it('页面上的返回去主页，不退回第三方的页面', async () => {
+  it('列表上去主页走导航栏，不退回第三方的页面', async () => {
     await open('/about', '/plugins?connect=linkExpired'); // 前一条当作第三方的授权页
-    await click(button('返回'));
+    await click(link('聊天'));
     expect(path()).toBe('/');
   });
 });
@@ -484,15 +483,15 @@ describe('插件详情', () => {
     expect(screen.getByText('每日AI新闻的说明')).toBeTruthy();
     expect(screen.queryByText(NETWORK)).toBeNull();
   });
-  it('从列表进详情再返回列表，下一次返回回到进来的入口，不在两页之间打转', async () => {
+  it('从列表进详情再返回列表，从导航栏能走开', async () => {
     await open('/');
-    await click(link('阿明'));
-    await click(link(/^插件/));
+    await click(link('设置'));
+    await click(link('插件'));
     await click(link('管理 每日AI新闻'));
     expect(path()).toBe('/plugins/ai-news');
     await click(button('返回'));
     expect(path()).toBe('/plugins');
-    await click(button('返回'));
+    await click(link('设置'));
     expect(path()).toBe('/settings');
   });
 });
@@ -693,11 +692,11 @@ describe('连接第三方账号', () => {
       expect(screen.queryByRole('alert')).toBeNull();
       expect(path()).toBe(at);
     });
-  it('授权回来后点页面上的返回：去列表，再返回去主页，都不退回第三方的页面', async () => {
+  it('授权回来后点页面上的返回：去列表，再从导航栏回主页，都不退回第三方的页面', async () => {
     await open('/about', '/plugins/feishu-notes?connect=denied'); // 前一条当作第三方的授权页
     await click(button('返回'));
     expect(path()).toBe('/plugins');
-    await click(button('返回'));
+    await click(link('聊天'));
     expect(path()).toBe('/');
   });
   it('授权失效：说明要重新连接，有「同意并连接」和「卸载」，没有「打开」', async () => {
@@ -1086,7 +1085,7 @@ describe('删除读不出来的插件，请求没回来时', () => {
   it('离开了列表：不再重取', async () => {
     await open('/plugins');
     await click(await ask());
-    await click(button('返回'));
+    await click(link('聊天'));
     await settle(slow, new Response(null, { status: 204 }));
     expect(calls('/api/plugins')).toHaveLength(1);
   });

@@ -74,9 +74,9 @@ const rows = () => within(document.querySelector('.settings') as HTMLElement);
 const storage = (key: string) => act(async () => { window.dispatchEvent(new StorageEvent('storage', { key })); });
 const defer = () => { let resolve!: (r: Response) => void; const promise = new Promise<Response>((r) => { resolve = r; }); return { promise, resolve }; };
 const fail = () => Promise.reject(new TypeError('offline'));
-const calendarTab = () => click(button('日历'));
+const calendarTab = () => click(link('日历'));
 // 主页记着同一账户上次停的标签页（跨用例也在），要用输入框时先切到聊天
-const openChat = async () => { await open('/'); await click(button('聊天')); };
+const openChat = async () => { await open('/'); await click(link('聊天')); };
 
 beforeEach(() => {
   localStorage.clear();
@@ -109,7 +109,7 @@ describe('切换和切回', () => {
     signIn();
     await open('/');
     await type(input(), '我的草稿');
-    await click(link('阿明'));
+    await click(link('设置'));
     await click(button('切换到测试账户'));
     expect(path()).toBe('/');
     expect(banner()).toBeTruthy();
@@ -118,7 +118,7 @@ describe('切换和切回', () => {
     expect(input().value).toBe('');
     await calendarTab();
     expect(screen.getByText('测试任务')).toBeTruthy();
-    await click(button('聊天'));
+    await click(link('聊天'));
     await type(input(), '测试草稿');
     await click(bannerBack());
     expect(path()).toBe('/');
@@ -152,7 +152,7 @@ describe('切换和切回', () => {
     intercept = (url, _, sub) => (url.startsWith('/api/chat/messages') && sub() === 'u1' ? slow.promise : undefined);
     signIn();
     await open('/');
-    await click(link('阿明'));
+    await click(link('设置'));
     await click(button('切换到测试账户'));
     await act(async () => slow.resolve(json([record('late', '晚到的我的记录')])));
     await flush();
@@ -166,7 +166,7 @@ describe('切换和切回', () => {
     await openChat();
     await type(input(), '在吗');
     await click(button('发送'));
-    await click(link('阿明'));
+    await click(link('设置'));
     await click(button('切换到测试账户'));
     const n = calls('/api/chat/messages?limit=20', 'GET').length;
     await act(async () => end());
@@ -203,7 +203,7 @@ describe('切换和切回', () => {
     };
     signIn();
     await openChat();
-    await click(link('阿明'));
+    await click(link('设置'));
     await click(button('切换到测试账户'));
     await act(async () => slow.resolve(json([record('s1', '我的记录')])));
     await flush();
@@ -322,25 +322,25 @@ describe('清空测试数据', () => {
     inTest();
     await open('/');
     await type(input(), '测试草稿');
-    await click(link('测试员'));
+    await click(link('设置'));
     await ask();
     accounts.t1.nickname = '新测试员';
     await click(inDialog('清空'));
     expect(calls('/api/test-account/reset', 'POST')).toHaveLength(1);
     expect(screen.getByText('测试数据已清空')).toBeTruthy();
-    await click(link('返回'));
-    expect(link('新测试员')).toBeTruthy();
+    expect(button(/^新测试员 ✎/)).toBeTruthy();
+    await click(link('聊天'));
     expect(screen.queryByText('测试记录')).toBeNull();
     expect(input().value).toBe('');
     await calendarTab();
     expect(screen.queryByText('测试任务')).toBeNull();
-    await click(link('新测试员'));
+    await click(link('设置'));
     expect(screen.queryByText('测试数据已清空')).toBeNull();
   });
   it('清空后换了账户，返回到原来的设置页不再提示已清空', async () => {
     inTest();
     await open('/');
-    await click(link('测试员'));
+    await click(link('设置'));
     await ask();
     await click(inDialog('清空'));
     expect(screen.getByText('测试数据已清空')).toBeTruthy();
@@ -397,7 +397,9 @@ describe('清空测试数据', () => {
     expect(screen.getByText('清空完成')).toBeTruthy();
     expect(screen.queryByText('测试记录')).toBeNull();
     expect(screen.queryByText('清理数据')).toBeNull();
-    expect(screen.getByRole('heading', { name: '默认秘书' })).toBeTruthy();
+    await click(link('设置'));
+    expect(button(/秘书名字/).textContent).toContain('默认秘书');
+    await click(link('聊天'));
     expect(localStorage.getItem('testReset')).not.toBeNull();
     expect(sessionStorage.getItem('pluginDraft:t1:new')).toBeNull();
   });
@@ -487,7 +489,7 @@ describe('设置页的几处修正', () => {
     cookie.user = 'u2';
     await act(async () => { switchTabs(); });
     await flush();
-    await click(link('别人'));
+    await click(link('设置'));
     await type(screen.getByLabelText('工作结束'), '20:00');
     expect(calls('/api/users/me/settings', 'PATCH')).toHaveLength(2);
   });

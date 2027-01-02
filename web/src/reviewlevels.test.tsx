@@ -7,7 +7,7 @@ import { setLang } from './i18n';
 import { places } from './pages/reviewPlace';
 import css from './theme.css?raw';
 import { resetSession, signIn } from './testSession';
-import { MemoryRouter } from './testRouter';
+import { browserBack, MemoryRouter } from './testRouter';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -172,11 +172,11 @@ describe('目标分层：每个视图只往下看一级', () => {
     expect([here, title()]).toEqual(['/review?view=year', '2027年']);
     expect(asked().at(-1)).toBe('/api/tasks/review?period=2027');
     expect(document.querySelector('.tree .focus')).toBeNull();
-    await click(button('返回'));
+    await browserBack(); await flush();
     expect(here).toBe('/settings');
   });
 
-  it('浏览器后退也回到原来那一期；直接打开的，跳过去再返回两次到设置页', async () => {
+  it('浏览器后退也回到原来那一期；直接打开的，跳过去再返回回到原来那一期', async () => {
     await open('/review');
     await click(link(/第一季 减重 4 公斤/));
     await act(async () => { await history(-1); });
@@ -185,8 +185,7 @@ describe('目标分层：每个视图只往下看一级', () => {
     await click(link(/第一季 减重 4 公斤/));
     await click(button('返回'));
     expect(title()).toBe('2027年');
-    await click(button('返回'));
-    expect(here).toBe('/settings');
+    expect(screen.queryByRole('button', { name: '返回' })).toBeNull();
   });
 
   // jsdom 没有排版：滚动条能到哪里按里面有多少东西算，和浏览器一样超出的截掉

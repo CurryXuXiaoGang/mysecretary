@@ -3,10 +3,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom';
 import { ChatProvider } from '../chat/store';
 import { setLang } from '../i18n';
+import { AppNav } from '../nav/AppNav';
 import { Home } from '../pages/Home';
 import { TaskPage } from '../pages/TaskPage';
 import { Task, User } from '../types';
-import { MemoryRouter } from '../testRouter';
+import { browserBack, MemoryRouter } from '../testRouter';
 
 const user = { id: 'u1', nickname: 'Curry', assistantName: '小白', morningGreetingTime: '23:59:00', nightSummaryTime: '23:59:00' } as User;
 const task = (extra: Partial<Task> = {}): Task => ({
@@ -75,7 +76,7 @@ const show = async (path: string | string[] = '/', extra: Partial<User> = {}) =>
     <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
       <ChatProvider>
         <Routes>
-          <Route path="/" element={<Home user={me} />} />
+          <Route path="/" element={<><AppNav user={me} /><Home user={me} /></>} />
           <Route path="/task/:id" element={<TaskPage user={me} />} />
           <Route path="/elsewhere" element={<p>别处</p>} />
         </Routes>
@@ -336,7 +337,7 @@ describe('主页和聊天', () => {
     expect(screen.queryByText('部门周会')).toBeNull();
     await say('你好');
     expect(sentContext()).toBeUndefined();
-    await click(screen.getByRole('button', { name: '日历' }));
+    await click(screen.getByRole('link', { name: '日历' }));
     expect(screen.getByText('部门周会')).toBeTruthy();
   });
 
@@ -348,7 +349,7 @@ describe('主页和聊天', () => {
       wide = false;
       override = (url, init) => (url.startsWith('/api/chat') && init.method !== 'POST' ? json(history) : undefined);
     });
-    const openDay = async (n: string) => { await show(); await click(screen.getByRole('button', { name: '日历' })); await click(cell(n)); };
+    const openDay = async (n: string) => { await show(); await click(screen.getByRole('link', { name: '日历' })); await click(cell(n)); };
 
     it('Scenario 在日历标签里说话：平时只有输入框，发送后在上方展开，带着选中的那天；可以收起', async () => {
       await openDay('30');
@@ -382,8 +383,8 @@ describe('主页和聊天', () => {
       await openDay('24');
       await click(toggle('展开对话')!);
       expect(msgs()!.textContent).toContain('早就说过的');
-      await click(screen.getByRole('button', { name: '聊天' }));
-      await click(screen.getByRole('button', { name: '日历' }));
+      await click(screen.getByRole('link', { name: '聊天' }));
+      await click(screen.getByRole('link', { name: '日历' }));
       expect(msgs()).toBeNull();
     });
 
@@ -409,7 +410,7 @@ describe('主页和聊天', () => {
       await openDay('24');
       await act(async () => { release(); await new Promise((r) => setTimeout(r)); });
       expect(Object.keys(localStorage).filter((k) => k.startsWith('dailyCards:'))).toEqual([]);
-      await click(screen.getByRole('button', { name }));
+      await click(screen.queryByRole('link', { name }) ?? screen.getByRole('button', { name }));
       expect(msgs()!.textContent).toContain('今天的新闻');
     });
   });
@@ -423,20 +424,20 @@ describe('主页和聊天', () => {
     const msgs = document.querySelector('.msgs') as HTMLElement;
     msgs.scrollTop = 100;
     await act(async () => { fireEvent.scroll(msgs); });
-    await click(screen.getByRole('button', { name: '聊天' }));
+    await click(screen.getByRole('link', { name: '聊天' }));
     expect(msgs.scrollTop).toBe(900);
   });
 
   it('从详情返回时停在原来的标签和日期', async () => {
     wide = false;
     await show();
-    await click(screen.getByRole('button', { name: '日历' }));
+    await click(screen.getByRole('link', { name: '日历' }));
     await click(screen.getByRole('button', { name: '25' }));
     await click(screen.getByRole('button', { name: '24' }));
     await click(screen.getByRole('link', { name: /部门周会/ }));
     await click(screen.getByRole('button', { name: '返回' }));
     expect(screen.getByRole('button', { name: '24' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: '日历' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('link', { name: '日历' }).getAttribute('aria-current')).toBe('page');
   });
 });
 
@@ -512,7 +513,7 @@ describe('任务详情', () => {
     await show('/task/7');
     expect(screen.getByText('任务不存在')).toBeTruthy();
     await click(screen.getByRole('button', { name: '返回' }));
-    expect(screen.getByText('小白')).toBeTruthy();
+    expect(document.querySelector('.appnav')).toBeTruthy();
   });
 
   it('编号不是数字时直接按不存在处理', async () => {
@@ -552,7 +553,7 @@ describe('任务详情', () => {
     override = (_, init) => (init.method === 'DELETE' ? del.promise : undefined);
     await show(['/elsewhere', '/task/1']);
     await click(remove());
-    await click(screen.getByRole('button', { name: '返回' }));
+    await browserBack();
     expect(screen.getByText('别处')).toBeTruthy();
     await del.resolve(json({ success: true }));
     expect(screen.getByText('别处')).toBeTruthy();
@@ -674,9 +675,9 @@ describe('聊天草稿', () => {
     wide = false;
     await show();
     type('写到一半');
-    await click(screen.getByRole('button', { name: '日历' }));
+    await click(screen.getByRole('link', { name: '日历' }));
     expect(input().value).toBe('写到一半'); // 同一份草稿
-    await click(screen.getByRole('button', { name: '聊天' }));
+    await click(screen.getByRole('link', { name: '聊天' }));
     expect(input().value).toBe('写到一半');
   });
 });
@@ -715,11 +716,11 @@ describe('翻月选中同一个号数', () => {
   it('离开日历再回来还记得点的是 31 号；在缩到月底的那天上点一下就按新的算', async () => {
     wide = false;
     await show();
-    await click(screen.getByRole('button', { name: '日历' }));
+    await click(screen.getByRole('link', { name: '日历' }));
     await click(cell('31'));
     await flip('下个月', 2);
-    await click(screen.getByRole('button', { name: '聊天' }));
-    await click(screen.getByRole('button', { name: '日历' }));
+    await click(screen.getByRole('link', { name: '聊天' }));
+    await click(screen.getByRole('link', { name: '日历' }));
     await flip('下个月');
     expect(heading()[1]).toBe('3月31日');
     await flip('上个月');

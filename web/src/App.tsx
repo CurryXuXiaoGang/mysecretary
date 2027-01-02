@@ -4,7 +4,10 @@ import { usage } from './analytics/usage';
 import { dropDrafts } from './builder/tabDraft';
 import { api, ApiError, logout, onSignedOut, onTestSessionLost, testMode, toLogin } from './api';
 import { Comebacks, watchComeback } from './comeback';
-import { getLang, t, useLang } from './i18n';
+import { getLang, Lang, setLang, t, useLang } from './i18n';
+import { AppNav } from './nav/AppNav';
+import { useTrackFrom } from './nav/cameFrom';
+import { SiteHeader } from './nav/SiteHeader';
 import { pageTemplate } from './pageTemplate';
 import { accountLanguage, afterSignIn } from './session';
 import { Settings as SettingsPatch, User } from './types';
@@ -44,6 +47,7 @@ export function App() {
   const [comebacks, setComebacks] = useState(0);
   const navigate = useNavigate();
   const location = useLocation();
+  useTrackFrom();
 
   const resetQueue = useCallback(() => {
     session.current++;
@@ -112,9 +116,9 @@ export function App() {
     restore();
   }, [resetQueue, restore]);
 
-  // 账户换了（切换、切回、别的标签页）：旧界面整个卸掉，回主页
+  // 账户换了（切换、切回、别的标签页）：旧界面整个卸掉，回主页。switched：新建插件页不拦这一种跳转
   const goHome = useCallback(() => {
-    navigate('/');
+    navigate('/', { state: { switched: true } });
     reload();
   }, [navigate, reload]);
   // 返回 true 表示取到了，而且还是同一个账号
@@ -172,7 +176,7 @@ export function App() {
   // 别的标签页切换了测试账户、清空了测试数据
   useEffect(() => {
     const sync = () => {
-      if (userId.current !== null) navigate('/'); // 原账号的任务详情等地址对新账号没有意义
+      if (userId.current !== null) navigate('/', { state: { switched: true } }); // 原账号的任务详情等地址对新账号没有意义
       reload();
     };
     const onStorage = (e: StorageEvent) => {
@@ -258,11 +262,20 @@ export function App() {
     localStorage.setItem('testReset', String(Date.now()));
     await reloadData(location.key);
   };
+  // 和设置页的「语言」同一件事：立即生效；写失败不补写，下次取到资料时以账号为准
+  const changeLanguage = (lang: Lang) => {
+    setLang(lang, true);
+    return saveSettings({ accountLanguage: lang });
+  };
   // 登录后的页面都套这一层；是否带横条随账户固定，不会中途改变结构
   const frame = (page: ReactNode) => (
     <div className={user?.isTestAccount ? 'testmode' : undefined}>
       {user?.isTestAccount && <TestBanner onBack={switchBack} />}
-      <Comebacks value={comebacks}><Reminders />{page}</Comebacks>
+      <div className="shell">
+        <SiteHeader onLanguage={changeLanguage} />
+        {location.pathname !== '/onboarding' && <AppNav user={user!} />}
+        <div className="view"><Comebacks value={comebacks}><Reminders />{page}</Comebacks></div>
+      </div>
     </div>
   );
 

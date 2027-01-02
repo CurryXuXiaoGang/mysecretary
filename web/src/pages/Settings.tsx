@@ -9,7 +9,6 @@ import { useChanged, useComeback } from '../comeback';
 import { Confirm } from '../Confirm';
 import { Dialog } from '../Dialog';
 import { getLang, Key, Lang, setLang, t } from '../i18n';
-import { PluginSummary } from '../plugins/types';
 import { RemindSwitch } from '../reminders/RemindHere';
 import { TimeRow } from '../TimeRow';
 import { Settings as Patch, User } from '../types';
@@ -41,8 +40,7 @@ export function Settings({ user, save, onLogout, onDeleted, onExpired, onSwitchT
   const busy = useRef(new Set<string>()); // 正在进行的账户操作，挡住重复点击
   useEffect(() => { onNoticeShown?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const quota = useLoad<{ balance: number; estimatedReplies: number }>('/billing/quota');
-  const plugins = useLoad<PluginSummary[]>('/plugins');
-  useComeback(() => Promise.all([quota.reload(), plugins.reload()]));
+  useComeback(() => quota.reload());
   useChanged(useChat().replies, quota.reload); // 主页那句回完了，点数才扣
   const close = () => setOpen(null);
   const show = (what: Open) => { setError(''); setNotice(''); setOpen(what); };
@@ -81,11 +79,8 @@ export function Settings({ user, save, onLogout, onDeleted, onExpired, onSwitchT
   const chevron = <span className="weak" aria-hidden>›</span>;
 
   return (
-    <div className="page settings">
-      <header className="bar row">
-        <Link to="/" aria-label={t('back')}>‹</Link>
-        <h2>{t('settingsTitle')}</h2>
-      </header>
+    <div className="page wide settings">
+      <h2 className="unseen">{t('settingsTitle')}</h2>
       <div className="row profile">
         <button aria-label={t('changeMyAvatar')} onClick={() => show('user')}>
           <Avatar kind="user" id={user.userAvatar} size={56} />
@@ -94,70 +89,68 @@ export function Settings({ user, save, onLogout, onDeleted, onExpired, onSwitchT
       </div>
       <p className="error" role="alert">{error}</p>
       {notice && <p className="weak" role="status">{notice}</p>}
-      <div className="card group">
-        <Link className="kv" to="/billing" onClick={() => record('billing_viewed', { from: 'settings' })}>
-          <span>
-            {quota.data ? t('balance', { balance: quota.data.balance }) : quota.error ?? t('loading')}
-            {quota.data && <span className="weak hint">{t('settingsEstimatedReplies', { count: quota.data.estimatedReplies })}</span>}
-          </span>
-          <span className="pill">{t('settingsTopUp')}</span>
-        </Link>
-      </div>
-      <div className="card group">
-        <Link className="kv" to="/review"><span>{t('reviewTitle')}<span className="weak hint">{t('settingsReviewHint')}</span></span>{chevron}</Link>
-      </div>
-      <div className="card group">
-        {row(t('assistantAvatar'), 'assistant', <Avatar kind="assistant" id={user.assistantAvatar} size={32} />)}
-        {row(t('assistantName'), 'assistantName', user.assistantName)}
-        {row(t('habit'), 'habit')}
-      </div>
-      <div className="card group">
-        {times.map(([field, label]) => (
-          <TimeRow key={field} label={t(label)} value={user[field]} save={(v) => apply({ [field]: v })} />
-        ))}
-        <label className="kv">
-          <span>{t('language')}</span>
-          {/* 每种语言用它自己的写法 */}
-          <select value={getLang()} onChange={(e) => {
-            const lang = e.target.value as Lang;
-            setLang(lang, true); // 立即生效；写失败不补写，下次取到资料时以账号为准
-            void apply({ accountLanguage: lang }).catch(() => {});
-          }}>
-            <option value="zh">简体中文</option>
-            <option value="en">English</option>
-          </select>
-        </label>
-        {!user.isTestAccount && (
-          <label className="kv">
-            <span>{t('usageStats')}<small className="weak">{t('usageStatsHint')}</small></span>
-            <input type="checkbox" role="switch" className="switch" checked={user.usageStats !== false}
-              onChange={(e) => void apply({ usageStats: e.target.checked }).catch(() => {})} />
-          </label>
-        )}
-      </div>
-      <RemindSwitch test={user.isTestAccount} />
-      <div className="card group">
-        <Link className="kv" to="/plugins" state={{ from: '/settings' }}><span>
-          {t('pluginsTitle')}
-          {plugins.data && <span className="weak hint">{t('pluginsInstalledCount', { count: plugins.data.filter((p) => p.installed).length })}</span>}
-        </span>{chevron}</Link>
-      </div>
-      <div className="card group">
-        <Link className="kv" to="/feedback"><span>{t('feedback')}</span>{chevron}</Link>
-        <Link className="kv" to="/about"><span>{t('aboutUs')}</span>{chevron}</Link>
-        <a className="kv" href={`${LOGIN_URL}/legal/terms`} target="_blank" rel="noreferrer"><span>{t('termsTitle')}</span><span className="weak" aria-hidden>›</span></a>
-        <a className="kv" href={`${LOGIN_URL}/legal/privacy`} target="_blank" rel="noreferrer"><span>{t('privacyTitle')}</span><span className="weak" aria-hidden>›</span></a>
-      </div>
-      <div className="card group">
-        {!user.isTestAccount && user.canUseTestAccount &&
-          <button className="kv" onClick={() => void once('switch', 'switchFailed', onSwitchToTest)}>
-            <span>{t('switchToTest')}</span>{chevron}
-          </button>}
-        {user.isTestAccount
-          ? <button className="kv" onClick={onSwitchBack}><span>{t('testBannerSwitchBack')}</span>{chevron}</button>
-          : row(t('logoutRow'), 'logout')}
-        {user.isTestAccount && row(t('resetTestData'), 'reset', undefined, true)}
-        {!user.isTestAccount && row(t('deleteAccount'), 'delete', undefined, true)}
+      {/* 宽屏分两栏；窄屏先左后右 */}
+      <div className="columns">
+        <div>
+          <div className="card group">
+            <Link className="kv" to="/billing" onClick={() => record('billing_viewed', { from: 'settings' })}>
+              <span>
+                {quota.data ? t('balance', { balance: quota.data.balance }) : quota.error ?? t('loading')}
+                {quota.data && <span className="weak hint">{t('settingsEstimatedReplies', { count: quota.data.estimatedReplies })}</span>}
+              </span>
+              <span className="pill">{t('settingsTopUp')}</span>
+            </Link>
+          </div>
+          <div className="card group">
+            {row(t('assistantAvatar'), 'assistant', <Avatar kind="assistant" id={user.assistantAvatar} size={32} />)}
+            {row(t('assistantName'), 'assistantName', user.assistantName)}
+            {row(t('habit'), 'habit')}
+          </div>
+          <div className="card group">
+            <Link className="kv" to="/feedback"><span>{t('feedback')}</span>{chevron}</Link>
+            <Link className="kv" to="/about"><span>{t('aboutUs')}</span>{chevron}</Link>
+            <a className="kv" href={`${LOGIN_URL}/legal/terms`} target="_blank" rel="noreferrer"><span>{t('termsTitle')}</span><span className="weak" aria-hidden>›</span></a>
+            <a className="kv" href={`${LOGIN_URL}/legal/privacy`} target="_blank" rel="noreferrer"><span>{t('privacyTitle')}</span><span className="weak" aria-hidden>›</span></a>
+          </div>
+        </div>
+        <div>
+          <div className="card group">
+            {times.map(([field, label]) => (
+              <TimeRow key={field} label={t(label)} value={user[field]} save={(v) => apply({ [field]: v })} />
+            ))}
+            <label className="kv">
+              <span>{t('language')}</span>
+              {/* 每种语言用它自己的写法 */}
+              <select value={getLang()} onChange={(e) => {
+                const lang = e.target.value as Lang;
+                setLang(lang, true); // 立即生效；写失败不补写，下次取到资料时以账号为准
+                void apply({ accountLanguage: lang }).catch(() => {});
+              }}>
+                <option value="zh">简体中文</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+            {!user.isTestAccount && (
+              <label className="kv">
+                <span>{t('usageStats')}<small className="weak">{t('usageStatsHint')}</small></span>
+                <input type="checkbox" role="switch" className="switch" checked={user.usageStats !== false}
+                  onChange={(e) => void apply({ usageStats: e.target.checked }).catch(() => {})} />
+              </label>
+            )}
+          </div>
+          <RemindSwitch test={user.isTestAccount} />
+          <div className="card group">
+            {!user.isTestAccount && user.canUseTestAccount &&
+              <button className="kv" onClick={() => void once('switch', 'switchFailed', onSwitchToTest)}>
+                <span>{t('switchToTest')}</span>{chevron}
+              </button>}
+            {user.isTestAccount
+              ? <button className="kv" onClick={onSwitchBack}><span>{t('testBannerSwitchBack')}</span>{chevron}</button>
+              : row(t('logoutRow'), 'logout')}
+            {user.isTestAccount && row(t('resetTestData'), 'reset', undefined, true)}
+            {!user.isTestAccount && row(t('deleteAccount'), 'delete', undefined, true)}
+          </div>
+        </div>
       </div>
 
       {(open === 'nickname' || open === 'assistantName') && (

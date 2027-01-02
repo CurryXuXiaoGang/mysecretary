@@ -11,10 +11,12 @@ import { useLoad } from '../calendar/useLoad';
 import { useChanged } from '../comeback';
 import { Dialog } from '../Dialog';
 import { t, useLang } from '../i18n';
+import { setLeaveGuard } from '../nav/leaveGuard';
+import { toTop } from '../nav/toTop';
 import { onTap } from '../onTap';
 import { PluginSummary } from '../plugins/types';
 import { useAction } from '../plugins/useAction';
-import { PageHeader } from './PageHeader';
+import { PageHeader, useUp } from './PageHeader';
 import { RemotePlugin } from './RemotePlugin';
 
 // 新建、编辑自己的插件
@@ -75,7 +77,7 @@ function Footer({ b, onSave }: { b: Builder; onSave: () => void }) {
 function Frame({ id, tail, children }: { id: string | null; tail?: ReactNode; children: ReactNode }) {
   return (
     <div className="page">
-      <PageHeader title={t(id === null ? 'pluginBuilderTitleNew' : 'pluginBuilderTitleEdit')} fallback="/plugins">{tail}</PageHeader>
+      <PageHeader title={t(id === null ? 'pluginBuilderTitleNew' : 'pluginBuilderTitleEdit')} parent="pluginsTitle">{tail}</PageHeader>
       <div className="plugins">{children}</div>
     </div>
   );
@@ -90,14 +92,14 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
   const { key, pathname, state: from } = useLocation(); // from：列表是从哪个入口进来的，带回去
   const box = useRef<HTMLDivElement>(null);
   // 滚页头，不滚整页：测试账户里整页自己是滚动的那一层。不能把返回值给 effect：新版 Chrome 里是 Promise
-  const toTop = () => { box.current?.firstElementChild?.scrollIntoView(); };
+  const top = () => toTop(box.current);
   const entry = atEntry(state), progress = progressOf(state);
 
   // 浏览器的后退等于「上一步」，在开头那一步才离开；改过、没保存的，离开前先问。正在保存时哪也不去。
-  // 去主页的 PUSH 是换了账户、整页要换掉：不拦。别的 PUSH 是点了提醒的通知、点了「去设置」：先问
+  // 换了账户、整页要换掉的那次跳转不拦。别的 PUSH 是点了导航栏、提醒的通知、「去设置」：先问
   const [asking, setAsking] = useState(false); // 正在问要不要离开
   const blocker = useBlocker(({ nextLocation, historyAction }) => {
-    if (b.finished() || nextLocation.pathname === pathname || (historyAction === 'PUSH' && nextLocation.pathname === '/')) return false;
+    if (b.finished() || nextLocation.pathname === pathname || nextLocation.state?.switched) return false;
     if (saving) return true;
     if (asking && historyAction === 'POP') { setAsking(false); return true; } // 正在问的时候又按了后退：当作留下
     if (historyAction === 'POP' && !entry) { dispatch({ type: 'back' }); return true; }
@@ -107,16 +109,34 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
   });
   const { state: blocked, reset } = blocker;
   useLayoutEffect(() => { if (blocked === 'blocked' && !asking) reset!(); }, [blocked, asking, reset]);
+  // 导航栏里去别的网站的链接，路由拦不住：一样的问法
+  const [away, setAway] = useState<{ go: () => void } | null>(null);
+  useEffect(() => setLeaveGuard((go) => {
+    if (b.finished()) return false;
+    if (saving) return true;
+    if (!b.dirty) {
+      b.forget();
+      return false;
+    }
+    setAway({ go });
+    return true;
+  }));
+  const stay = () => {
+    setAsking(false);
+    setAway(null);
+  };
   const leave = () => {
     b.forget();
-    blocker.proceed?.();
+    if (!away) return blocker.proceed?.();
+    setAway(null);
+    away.go();
   };
 
   // 每换一步都从最上面看起。等 AI 写好、自己换过来的，给读屏念一声；原来按的按钮没了，光标放到标题上，不掉到页面开头
   const waiting = useRef(false);
   const [written, setWritten] = useState(false);
   useLayoutEffect(() => {
-    toTop();
+    top();
     const came = waiting.current && !b.drafting && step === 'planStages'; // 重新起草没等写完就点了「下一步」的，看的还是原来那份
     setWritten(came);
     if (!came || document.activeElement !== document.body) return;
@@ -126,18 +146,18 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
   }, [state.visit]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { waiting.current = b.drafting; });
 
+  const up = useUp('pluginsTitle');
   const detail = (id: string) => `/plugins/${encodeURIComponent(id)}`;
   const back = () => {
     if (saving) return;
     if (!entry) return dispatch({ type: 'back' });
-    if (key !== 'default') navigate(-1);
-    else navigate(pluginId && !needsFix ? detail(pluginId) : '/plugins', { replace: true }); // 读不出来的插件没有详情页
+    up();
   };
   const save = () => void b.save((id) => {
     // 编辑是从详情页或列表进来的，回去；没有上一页、或者是新建的，换成它的详情页，后退不会回到填好的表单
     if (pluginId && key !== 'default') navigate(-1);
     else navigate(detail(id), { replace: true, state: from });
-  }, toTop); // 没存上：原因写在最上面
+  }, top); // 没存上：原因写在最上面
   const removed = () => {
     b.forget();
     navigate('/plugins', { replace: true, state: from });
@@ -148,7 +168,8 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
     : step === 'planStages' ? t('pluginBuilderPlanLook') : state.purpose!.title;
   return (
     <div className="page builderpage" ref={box}>
-      <PageHeader title={title} onBack={back}>
+      {/* 过了开头那一步，返回是「上一步」，不写栏目名 */}
+      <PageHeader title={title} parent={entry ? 'pluginsTitle' : undefined} onBack={back}>
         <span className="weak">{step === null ? t('pluginBuilderFirstStep') : progress?.join('/')}</span>
         {needsFix && pluginId && <RemoveBroken id={pluginId} reminds={state.reminded} planned={state.planned} onRemoved={removed} />}
       </PageHeader>
@@ -160,11 +181,11 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
         {state.step === null && b.info.canRemote && <Link className="card row" to="/plugins/new?remote=1" state={from}><span className="grow">{t('remoteEntry')}<span className="intro">{t('remoteEntryHint')}</span></span><span className="weak" aria-hidden>›</span></Link>}
       </div>
       {step !== null && <Footer b={b} onSave={save} />}
-      {asking && (
-        <Dialog title={t('leaveTitle')} onClose={() => setAsking(false)}>
+      {(asking || away) && (
+        <Dialog title={t('leaveTitle')} onClose={stay}>
           <p>{t('leaveBody')}</p>
           <div className="actions">
-            <button type="button" onClick={() => setAsking(false)} autoFocus>{t('leaveStay')}</button>
+            <button type="button" onClick={stay} autoFocus>{t('leaveStay')}</button>
             <button type="button" className="error" onClick={leave}>{t('leaveGo')}</button>
           </div>
         </Dialog>

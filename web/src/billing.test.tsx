@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { useLocation } from 'react-router-dom';
 import { App } from './App';
 import { setLang, t } from './i18n';
-import { MemoryRouter } from './testRouter';
+import { browserBack, MemoryRouter } from './testRouter';
 import { cookie, gone, LOGIN, resetSession, signIn } from './testSession';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -92,13 +92,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('进入充值页', () => {
-  it('Scenario 从横幅进来：再返回，回到主页', async () => {
+  it('Scenario 从横幅进来：点「设置」去设置页', async () => {
     balance = 0;
     await open('/');
     await click(link('点数不足，点击充值继续使用'));
     expect(path()).toBe('/billing');
     await click(button('返回'));
-    expect(path()).toBe('/');
+    expect(path()).toBe('/settings');
   });
 
   it('Scenario 从设置页进来：再返回，回到设置页', async () => {
@@ -120,13 +120,13 @@ describe('进入充值页', () => {
     expect(page()).toContain('正在确认支付结果…');
   });
 
-  it('Scenario 付完回来再点返回：回主页，不回支付宝；直接打开的也回主页', async () => {
+  it('Scenario 付完回来点「设置」：去设置页，不回支付宝；直接打开的也是', async () => {
     await open('/settings', BACK);
     await click(button('返回'));
-    expect(path()).toBe('/');
+    expect(path()).toBe('/settings');
     await reopen('/billing');
     await click(button('返回'));
-    expect(path()).toBe('/');
+    expect(path()).toBe('/settings');
   });
 });
 
@@ -371,7 +371,7 @@ describe('去支付宝付款', () => {
     await click(button('返回'));
     answer(json({ outTradeNo: 'ap1web', payUrl: PAY }, 201));
     await wait();
-    expect([path(), gone]).toEqual(['/', []]);
+    expect([path(), gone]).toEqual(['/settings', []]);
   });
 
   it('本地开发没有付款页：已经到账了，直接写充值成功', async () => {
@@ -731,7 +731,7 @@ describe('充值记录和申请退款', () => {
 });
 
 describe('充好以后，聊天的横幅', () => {
-  it.each([['主页', '/'], ['任务详情', '/task/7']])('Scenario 从横幅去充值：回到%s，横幅没了，能直接输入', async (_name, where) => {
+  it.each([['主页', '/'], ['任务详情', '/task/7']])('Scenario 从横幅去充值：浏览器后退回到%s，横幅没了，能直接输入', async (_name, where) => {
     balance = 0;
     await open(where);
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(true);
@@ -740,7 +740,7 @@ describe('充好以后，聊天的横幅', () => {
     answers[ASK] = order('paid');
     balance = 1200;
     await restored();
-    await click(button('返回'));
+    await browserBack(); await wait();
     expect(path()).toBe(where);
     expect(screen.queryByRole('link', { name: /点数不足/ })).toBeNull();
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(false);
