@@ -103,16 +103,16 @@ describe('模块里登记插件的那个工厂函数', () => {
     expect(useFactory!(new AiNewsProvider({} as never, {} as never), null, null).map((p) => p.manifest.id)).toEqual(['ai-news', ...plans]);
   });
 
-  it('有道云笔记：有加密主密钥才登记，只对名单里的账户可见', () => {
+  it('有道云笔记：有加密主密钥才登记，默认对所有人可见，只有总开关能关掉', () => {
     type Factory = { provide?: unknown; useFactory?: (...deps: unknown[]) => unknown };
     const providers: Factory[] = Reflect.getMetadata('providers', PluginsModule);
     const { useFactory } = providers.find((p) => String(p.provide) === 'Symbol(YOUDAO_NOTES)')!;
-    const config = makeConfigService({ 'youdao_notes.allowed_user_ids': [3] });
-    expect(useFactory!(null, config)).toBeNull();
-    const provider = useFactory!({}, config) as PluginProvider;
-    expect(provider.manifest.id).toBe('youdao-notes');
-    expect(provider.isAvailableTo!({ userId: '3', language: 'zh' })).toBe(true);
-    expect(provider.isAvailableTo!({ userId: '9', language: 'zh' })).toBe(false);
+    expect(useFactory!(null, makeConfigService({}))).toBeNull();
+    const seen = (values: Record<string, unknown>) =>
+      (useFactory!({}, makeConfigService(values)) as PluginProvider).isAvailableTo!({ userId: '9', language: 'zh' });
+    expect((useFactory!({}, makeConfigService({})) as PluginProvider).manifest.id).toBe('youdao-notes');
+    expect(seen({ 'youdao_notes.allowed_user_ids': [3] })).toBe(true); // 旧名单不再读
+    expect(seen({ 'youdao_notes.enabled': false })).toBe(false);
   });
 });
 
