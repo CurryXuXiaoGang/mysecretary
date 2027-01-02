@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { browserBack, click, field, goTo, json, open, path, sent, server, setUp, start, tearDown, type } from './builder/testPage';
 import { usage } from './analytics/usage';
+import { setLang, t } from './i18n';
 import { browserForward } from './testRouter';
 import { gone, inTest } from './testSession';
 
@@ -213,4 +214,12 @@ describe('面包屑写着什么就去什么', () => {
     await click(crumb());
     expect(path()).toBe('/review');
   });
+});
+
+it('新建插件最后一步说的怎么打开：指的是导航栏里的「插件」', () => {
+  setLang('zh', false);
+  expect(t('pluginBuilderOpenOnWeb', { name: '喝水' })).toBe('点上面导航栏的"插件"，再点"喝水"');
+  setLang('en', false);
+  expect(t('pluginBuilderOpenOnWeb', { name: 'Water' })).toBe('Tap "Plugins" in the navigation bar at the top, then "Water"');
+  setLang('zh', false);
 });
