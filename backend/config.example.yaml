@@ -186,8 +186,9 @@ feishu_notes:
 
 # ---- 有道云笔记插件 ----
 # 用户在插件页填自己的 API Key，这里不配任何密钥；要上面的 plugins.token_keys（用来加密保存）。
+# 配了主密钥就对所有人开放，不用写这一段；要关掉写 enabled: false（写 true 以外的任何值都算关）。
 youdao_notes:
-  allowed_user_ids: []    # 用户编号（字符串或数字都接受），写 ["*"] 就对所有人开放；空则对所有人不可用
+  enabled: true
 
 # ---- 印象笔记插件（只支持国内版）----
 # 用户在插件页填自己的 Skill Token，这里不配任何密钥；要上面的 plugins.token_keys。

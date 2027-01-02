@@ -34,7 +34,7 @@ import { FeishuClient } from './feishu-notes/feishu.client';
 import { FeishuNotesTargets } from './feishu-notes/feishu-notes.targets';
 import { FeishuNotesProvider } from './feishu-notes/feishu-notes.provider';
 import { SdkMcpClient } from './mcp/mcp-client';
-import { readNoteAllowedIds } from './personal-notes/notes.config';
+import { readNoteAllowedIds, readNoteEveryoneOrNobody } from './personal-notes/notes.config';
 import type { NotesProvider } from './personal-notes/notes.provider';
 import { YoudaoBackend } from './youdao-notes/youdao.backend';
 import { ConnectionFolderStore } from './personal-notes/note-folders';
@@ -203,12 +203,12 @@ const YINXIANG_NOTES = Symbol('YINXIANG_NOTES');
         client && targets && cfg ? new FeishuNotesProvider(client, targets, cfg) : null,
       inject: [FeishuClient, FeishuNotesTargets, FEISHU_CONFIG],
     },
-    // --- 有道云笔记（没配加密主密钥时为 null；名单为空对所有人不可见）---
+    // --- 有道云笔记（没配加密主密钥时为 null；默认对所有人开放，youdao_notes.enabled 关掉后对所有人不可见）---
     {
       provide: YOUDAO_NOTES,
       useFactory: (crypto: TokenCrypto | null, config: ConfigService, ds: DataSource): NotesProvider | null =>
         crypto
-          ? youdaoNotesProvider(new YoudaoBackend(new SdkMcpClient()), readNoteAllowedIds(config, 'youdao_notes'), new ConnectionFolderStore(ds))
+          ? youdaoNotesProvider(new YoudaoBackend(new SdkMcpClient()), readNoteEveryoneOrNobody(config, 'youdao_notes'), new ConnectionFolderStore(ds))
           : null,
       inject: [PLUGIN_TOKEN_CRYPTO, ConfigService, DataSource],
     },

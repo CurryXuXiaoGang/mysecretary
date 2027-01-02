@@ -595,19 +595,20 @@ deploy/restart.sh
 |---|---|---|
 | `backend/migrations/2026-12-22-plugin-connections.sql` | 建 `plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets` 三张表 | 流水线在发布新镜像之前自动执行；重复执行不报错 |
 
-## 有道云笔记（可选，名单）
+## 有道云笔记（默认开放）
 
-用户在插件详情页填自己的有道 API Key 连接，我们不需要注册应用。只对 `youdao_notes.allowed_user_ids` 里的用户可见，名单里写 `"*"` 就对所有人开放（YAML 里要带引号）；空列表或不写时谁都看不到。要先有 `plugins.token_keys`（见上一节）。写明有道的隐私政策上线之前不填名单。
+用户在插件详情页填自己的有道 API Key 连接，我们不需要注册应用。配了 `plugins.token_keys`（见上一节）就对所有账户开放，配置里什么都不用写。要关掉时：
 
 ```yaml
 youdao_notes:
-  allowed_user_ids:
-    - <your_user_id>
+  enabled: false
 ```
 
-先拉线上配置的真值再追加（做法见下一节第 3 步），然后 `deploy/deploy.sh secrets` 和 `deploy/restart.sh`。新加坡到 `open.mail.163.com` 没有单独试过，开名单后先验这一点；连上时后端日志会记一行有道的工具名和参数名，用它核对。
+不写 `enabled` 就是开；写了 `true` 以外的任何值都算关。改法是先拉线上配置的真值再改（做法见下一节第 3 步），然后 `deploy/deploy.sh secrets` 和 `deploy/restart.sh`。旧的 `youdao_notes.allowed_user_ids` 已经不看了，下次改线上配置时顺手删掉。
 
-要关掉飞书笔记或有道笔记，把 `allowed_user_ids` 清空就行，不要把整段配置（`feishu`、`youdao_notes`、`plugins.token_keys`）拿掉：拿掉以后后端认不出这个插件，存着授权或密钥的人自己删不掉。
+新加坡到 `open.mail.163.com` 没有单独试过，发布后先验这一点；连上时后端日志会记一行有道的工具名和参数名，用它核对。
+
+要关掉飞书笔记把 `allowed_user_ids` 清空、关掉有道笔记写 `enabled: false` 就行，不要把整段配置（`feishu`、`youdao_notes`、`plugins.token_keys`）拿掉：拿掉以后后端认不出这个插件，存着授权或密钥的人自己删不掉。
 
 ## 印象笔记（可选，名单）
 
