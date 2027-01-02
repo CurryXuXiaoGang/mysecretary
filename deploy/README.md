@@ -91,6 +91,7 @@ deploy/deploy.sh all
 | `2027-01-02-standalone-goals.sql` | `tasks` 加 `auto_split boolean NULL`、`goal_id bigint NULL`（不建外键）；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-03-review-categories.sql` | 新建 `review_labels`（主键 `(user_id, title_hash)`）和 `review_label_claims`（主键 `user_id`）；`CREATE TABLE IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-04-multi-goal-links.sql` | `tasks` 加 `goal_ids bigint[]`、`dropped_goal_ids bigint[]`（都 `NOT NULL DEFAULT '{}'`），从 `goal_id` 回填；可重复执行。`goal_id` 这版保留，下一版再删。退回旧版只看得到第一个归属，也不认「去掉过」的目标 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-06-feishu-own-app.sql` | `plugin_connections` 加两列、建 `plugin_app_flows`；只加不改，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-05-goal-levels.sql` | 只改数据：用 `parent_id` 指着更大目标的目标行改记到 `goal_ids`、清掉 `parent_id`；可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 退回到没有「目标不拆」的版本之前
@@ -531,7 +532,11 @@ deploy/admin-run-sql.sh /tmp/search-monthly.sql
 
 飞书笔记是第一个支持账号连接的官方插件。Phase 1 只对 `feishu_notes.allowed_user_ids` 白名单里的用户可见，你可以先只填自己的 user_id 验证全流程。
 
-### 在飞书控制台配置企业自建应用
+### 各人连各人的飞书
+
+新的连接由每个用户在自己的飞书里一键建应用（见 `plugin/account-link`），服务器上只要有 `plugins.token_keys`，再把用户放进 `feishu_notes.allowed_user_ids`（`"*"` 对所有人开放）。下面的企业自建应用和 `feishu` 配置只给以前连上的老连接续期用；新部署可以不配。对着假飞书走查的办法写在 `backend/src/plugins/testing/fake-feishu.ts` 开头。
+
+### 在飞书控制台配置企业自建应用（只给老连接）
 
 1. 打开「飞书开放平台」（https://open.feishu.cn），新建企业自建应用。
 2. 进入「权限管理」，搜索并开通以下权限（以飞书控制台实际显示的名称为准）：
@@ -594,6 +599,7 @@ deploy/restart.sh
 | 文件 | 作用 | 说明 |
 |---|---|---|
 | `backend/migrations/2026-12-22-plugin-connections.sql` | 建 `plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets` 三张表 | 流水线在发布新镜像之前自动执行；重复执行不报错 |
+| `backend/migrations/2027-01-06-feishu-own-app.sql` | `plugin_connections` 加 `app_id`、`app_secret_enc` 两列，建 `plugin_app_flows` | 同上 |
 
 ## 有道云笔记（默认开放）
 

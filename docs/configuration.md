@@ -117,14 +117,15 @@ keyPassword=……
 | `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | 是，五项 | `app_id` 和 `seller_id` 是 16 位数字，要加引号；`notify_url` 固定是 `https://你的域名/api/billing/alipay/notify` |
 | `alipay.gateway` | 否 | 沙箱才写 |
 | `alipay.web.app_id`、`app_private_key`、`alipay_public_key` | 否 | 网页充值用，要写就三项都写；`app_id` 不能和上面的一样 |
-| `feishu.app_id` | 飞书笔记启用时必填 | 飞书开放平台企业自建应用的 App ID（`cli_` 开头） |
-| `feishu.app_secret` | 飞书笔记启用时必填 | 飞书开放平台企业自建应用的 App Secret；**不能出现在日志、接口返回或 Git 历史里** |
+| `feishu.app_id` | 否 | 企业自建应用的 App ID（`cli_` 开头），只给以前连上的老连接续期用 |
+| `feishu.app_secret` | 否（和 `app_id` 一起） | 飞书开放平台企业自建应用的 App Secret；**不能出现在日志、接口返回或 Git 历史里** |
 | `feishu.base_url` | 否（默认 `https://open.feishu.cn`） | 飞书 API 基础地址；仅在自建私有化部署或测试环境时覆盖 |
+| `feishu.accounts_url` | 否（默认 `https://accounts.feishu.cn`） | 飞书账号接口地址；只在对着假飞书走查时改 |
 | `feishu.scopes` | 否（默认 `offline_access bitable:app`） | 授权时申请的权限，空格分隔；以飞书控制台「权限管理」里显示的权限名为准 |
-| `plugins.oauth_redirect_url` | 飞书笔记启用时必填 | OAuth 回调地址，固定为 `https://你的域名/api/plugins/oauth/callback`；与飞书控制台「安全设置 → 重定向 URL」保持一致 |
+| `plugins.oauth_redirect_url` | 老连接重新授权时用 | OAuth 回调地址，固定为 `https://你的域名/api/plugins/oauth/callback`；与飞书控制台「安全设置 → 重定向 URL」保持一致 |
 | `plugins.token_keys` | 飞书笔记启用时必填 | YAML map，键为版本号（字符串），值为 Base64 编码的 32 字节对称密钥，用 `openssl rand -base64 32` 生成；示例：`{ "1": "BASE64_32_BYTES" }` |
 | `plugins.token_key_current` | 飞书笔记启用时必填 | 当前加密使用的版本号，必须是 `token_keys` 中的某个键；新密钥上线时先加到 `token_keys` 再改这里 |
-| `feishu_notes.allowed_user_ids` | 否（空列表 = 对所有人不可用） | 允许使用飞书笔记的用户编号列表（整数或字符串均可）；Phase 1 只填开发者自己的 user_id |
+| `feishu_notes.allowed_user_ids` | 否（空列表 = 对所有人不可用） | 允许使用飞书笔记的用户编号列表（整数或字符串均可）；`"*"` 对所有人开放 |
 | `youdao_notes.enabled` | 否（不写 = 开） | 有道云笔记的总开关，开着就对所有账户开放；写 `true` 以外的任何值都算关。要配了 `plugins.token_keys` 才生效。用户的有道 API Key 在插件页自己填，不进配置 |
 | `yinxiang_notes.allowed_user_ids` | 否（空列表或不写 = 对所有人不可用） | 允许使用印象笔记（只支持国内版）的用户编号列表，名单里写 `"*"` 就对所有人开放；要配了 `plugins.token_keys` 才生效。用户的 Skill Token 在插件页自己填，不进配置 |
 | `test_account.owner_user_ids` | 否（空列表或不写 = 功能关闭） | 能切换到测试账户的用户编号列表（整数或字符串均可）；怎样查自己的编号、怎样上传，见 [`deploy/README.md`](../deploy/README.md)「测试账户」 |

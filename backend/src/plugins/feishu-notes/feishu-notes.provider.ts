@@ -15,6 +15,7 @@ import type {
   PluginAudience,
 } from '../plugin.types';
 import type { FeishuClient, FeishuNote } from './feishu.client';
+import type { FeishuAppClient } from './feishu-app.client';
 import type { FeishuNotesTargets } from './feishu-notes.targets';
 import { FeishuNotesConnector } from './feishu-notes.connector';
 import type { FeishuConfig } from './feishu.config';
@@ -126,6 +127,10 @@ export class FeishuNotesProvider implements PluginProvider {
         zh: '读这张表里的笔记，用来列出和搜索',
         en: 'Read notes from that Base to list and search them',
       },
+      {
+        zh: '在你的飞书里建一个只给你用的应用',
+        en: 'Create an app in your Feishu that is just for you',
+      },
     ],
     cannotDo: [
       {
@@ -133,8 +138,8 @@ export class FeishuNotesProvider implements PluginProvider {
         en: "Your schedule, chat history, or other plugins' data",
       },
       {
-        zh: '你飞书里的其他文档和表格',
-        en: 'Other documents and Bases in your Feishu',
+        zh: '你飞书里多维表格以外的文档、消息和日历',
+        en: 'Documents other than Bases, messages and calendars in your Feishu',
       },
     ],
     needsAccount: true,
@@ -150,10 +155,11 @@ export class FeishuNotesProvider implements PluginProvider {
     private readonly client: FeishuClient,
     private readonly targets: FeishuNotesTargets,
     private readonly cfg: FeishuConfig,
+    apps?: FeishuAppClient,
   ) {
     this.account = {
       serviceName: { zh: '飞书', en: 'Feishu' },
-      connector:   new FeishuNotesConnector(client, targets),
+      connector:   new FeishuNotesConnector(client, targets, apps),
     };
 
     this.capabilities = [
@@ -396,7 +402,7 @@ export class FeishuNotesProvider implements PluginProvider {
   }
 
   isAvailableTo(audience: PluginAudience): boolean {
-    return this.cfg.allowedUserIds.some(id => id === audience.userId);
+    return this.cfg.allowedUserIds.some(id => id === '*' || id === audience.userId);
   }
 
   async getPage(ctx: PluginUserContext, _name: string): Promise<unknown> {

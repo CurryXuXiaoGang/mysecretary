@@ -190,7 +190,8 @@ erDiagram
 |---|---|
 | `plugin_installations` | 用户的插件安装记录。主键 `(user_id, plugin_id)`；`plugin_id` 只含小写字母、数字和连字符；`installed_at` 安装时间。安装用 `INSERT ... ON CONFLICT DO NOTHING`；卸载在同一事务里删除安装行并调用插件方的清理钩子。 |
 | `plugin_ai_news_digests` | 每日AI新闻的生成记录，每个用户一行（主键 `user_id`）。`digest_date` 为用户时区的日期；`status`（`generating` / `ready` / `failed`）；`items`（jsonb，生成的新闻列表）；`output_tokens`、`generated_at`、`claimed_at`。换日直接覆盖，不需要清理任务。 |
-| `plugin_connections` | 用户与插件的账号连接记录。主键 `(user_id, plugin_id)`；`status` 只能是 `connected` 或 `needs_reauth`；`access_token_enc`、`refresh_token_enc` 为 AES-256-GCM 密文（带版本前缀）；`access_expires_at`、`refresh_expires_at`、`scopes`、`consented_at`。断开连接或卸载时删除行，注销时一并清除；`folder_id`、`folder_name` 是有道云笔记里用户选的文件夹（只存编号和名字，选回默认、断开、卸载、注销时删） |
+| `plugin_connections` | 用户与插件的账号连接记录。主键 `(user_id, plugin_id)`；`status` 只能是 `connected` 或 `needs_reauth`；`access_token_enc`、`refresh_token_enc` 为 AES-256-GCM 密文（带版本前缀）；`access_expires_at`、`refresh_expires_at`、`scopes`、`consented_at`。断开连接或卸载时删除行，注销时一并清除；`app_id`、`app_secret_enc`（密文）是用户自己的飞书应用，空表示用全局应用的老连接；`folder_id`、`folder_name` 是有道云笔记里用户选的文件夹（只存编号和名字，选回默认、断开、卸载、注销时删） |
+| `plugin_app_flows` | 进行中（或刚失败）的两步飞书连接，主键 `(user_id, plugin_id)`；应用编号和密钥、设备码、令牌（密钥、设备码、令牌为密文）、链接、笔记表建到哪了。连上、断开、卸载、注销时删；没连完的 7 天后由夜里的任务删。 |
 | `plugin_oauth_states` | OAuth 授权流程的 PKCE state 表，每次发起授权写一行。主键 `state`（32 字节 base64url，网页发起的前面加 `w.`）；存 `code_verifier`、`user_id`、`plugin_id`、`consented_at`、`expires_at`（10 分钟）。回调时 `DELETE ... RETURNING` 抢占，每个 state 只能用一次；过期超过一天的行由 `start` 接口顺手清理。 |
 | `plugin_feishu_notes_targets` | 飞书笔记插件的表位置记录，每个用户一行（主键 `user_id`）。`app_token`（多维表格 token）、`table_id`（数据表 ID）、`table_url`（在飞书里打开的地址）；首次连接建表时写入，断开后保留（重连时复用）；卸载时删除（但断开不删）；注销时一并清除。 |
 | `user_plugins` | 用户自建插件包。主键 `id`（`varchar(10)`，`u-` 加 8 个小写字母或数字）；`user_id bigint`；`package jsonb`（插件包，读出来先过 `checkRecipePackage`）；`created_at`、`updated_at`。索引 `user_id`。每人最多 20 个。 |
@@ -261,12 +262,13 @@ erDiagram
 | `2027-01-03-review-categories.sql` | 新建 `review_labels`、`review_label_claims` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-03-plugin-market.sql` | 新建 `market_plugins`、`market_reports` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-04-multi-goal-links.sql` | `tasks` 增加 `goal_ids`、`dropped_goal_ids` 两列（`bigint[]`，默认空），从 `goal_id` 回填 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-06-feishu-own-app.sql` | `plugin_connections` 加 `app_id`、`app_secret_enc`；新建 `plugin_app_flows` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-05-goal-levels.sql` | 目标挂着更大目标的 `parent_id` 改记到 `goal_ids` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 
 ## 9. 账号注销时数据怎么处理
 
-注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`market_reports`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`、`review_advices`、`review_labels`、`review_label_claims`，把 `users` 里的昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本清空，清空订单里的苹果原始凭据，并按摘要删除该用户的 `usage_events`（要配着密钥才算得出摘要；`usage_daily` 不含用户标识，不动）。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
+注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`market_reports`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_app_flows`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`、`review_advices`、`review_labels`、`review_label_claims`，把 `users` 里的昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本清空，清空订单里的苹果原始凭据，并按摘要删除该用户的 `usage_events`（要配着密钥才算得出摘要；`usage_daily` 不含用户标识，不动）。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
 
 **保留**：`purchase_orders`、`credit_transactions`、`user_credits`，它们是交易记录，用于退款、对账和开票，注销后已无法关联到个人。每天 04:00 还会对所有已注销账号补扫一遍，清掉上线前就已注销的旧账号和注销之后才写进来的残留。规格见 `openspec/specs/user/profile-settings`。

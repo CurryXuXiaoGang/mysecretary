@@ -78,7 +78,7 @@ describe.skipIf(!ds)('测试账户：切换、资料标记、注销拒绝（真�
     vi.restoreAllMocks();
     ownerIds = [];
     await ds!.query(
-      'TRUNCATE quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, users RESTART IDENTITY CASCADE',
+      'TRUNCATE quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_app_flows, plugin_feishu_notes_targets, users RESTART IDENTITY CASCADE',
     );
   });
 

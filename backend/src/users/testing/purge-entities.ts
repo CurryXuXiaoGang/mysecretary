@@ -17,6 +17,7 @@ import { PluginInstallation } from '../../plugins/entities/plugin-installation.e
 import { AiNewsDigest } from '../../plugins/ai-news/entities/ai-news-digest.entity';
 import { PluginConnection } from '../../plugins/entities/plugin-connection.entity';
 import { PluginOAuthState } from '../../plugins/entities/plugin-oauth-state.entity';
+import { PluginAppFlow } from '../../plugins/entities/plugin-app-flow.entity';
 import { FeishuNotesTarget } from '../../plugins/feishu-notes/entities/feishu-notes-target.entity';
 import { UserPlugin } from '../../plugins/recipes/entities/user-plugin.entity';
 import { PluginRecord } from '../../plugins/recipes/entities/plugin-record.entity';
@@ -30,4 +31,4 @@ import { RemotePlugin } from '../../plugins/remote/entities/remote-plugin.entity
 import { RemotePluginDisabled } from '../../plugins/remote/entities/remote-plugin-disabled.entity';
 
 // 注销清除涉及的全部表对应的实体，测试库用它们建表
-export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, UserFeedback, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget, UserPlugin, PluginRecord, PluginDailyContent, UsageEvent, ReviewAdvice, ReviewLabel, ReviewLabelClaim, MarketPlugin, MarketReport, RemotePlugin, RemotePluginDisabled];
+export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, UserFeedback, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, PluginAppFlow, FeishuNotesTarget, UserPlugin, PluginRecord, PluginDailyContent, UsageEvent, ReviewAdvice, ReviewLabel, ReviewLabelClaim, MarketPlugin, MarketReport, RemotePlugin, RemotePluginDisabled];

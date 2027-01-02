@@ -27,6 +27,10 @@ import { PluginOAuthState } from './entities/plugin-oauth-state.entity';
 import { PluginConnectionService } from './plugin-connection.service';
 import { PluginOAuthController } from './plugin-oauth.controller';
 import { PluginKeyController } from './plugin-key.controller';
+import { PluginAppController } from './plugin-app.controller';
+import { PluginAppService } from './plugin-app.service';
+import { PluginAppFlow } from './entities/plugin-app-flow.entity';
+import { FeishuAppClient } from './feishu-notes/feishu-app.client';
 import { PLUGIN_TOKEN_CRYPTO, readTokenCrypto } from './token-crypto';
 import { FeishuNotesTarget } from './feishu-notes/entities/feishu-notes-target.entity';
 import { readFeishuConfig } from './feishu-notes/feishu.config';
@@ -44,7 +48,6 @@ import { yinxiangNotesProvider } from './yinxiang-notes/yinxiang.plugin';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { PluginProvider } from './plugin.types';
 import type { TokenCrypto } from './token-crypto';
-import type { FeishuConfig } from './feishu-notes/feishu.config';
 import { PluginDirectory } from './plugin-directory';
 import { PackageKinds } from './market/package-kind';
 import { MarketPlugin } from './market/entities/market-plugin.entity';
@@ -73,8 +76,6 @@ import { RemoteKind } from './remote/remote-kind';
 
 // 模块内部的候选来源令牌；外部不使用
 const AI_NEWS_CANDIDATES = Symbol('AI_NEWS_CANDIDATES');
-// 飞书配置令牌；外部不使用
-const FEISHU_CONFIG = Symbol('FEISHU_CONFIG');
 // 有道云笔记的提供者令牌；外部不使用
 const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
 // 印象笔记的提供者令牌；外部不使用
@@ -88,6 +89,7 @@ const YINXIANG_NOTES = Symbol('YINXIANG_NOTES');
       PluginConnection,
       PluginOAuthState,
       FeishuNotesTarget,
+      PluginAppFlow,
       UserPlugin,
       PluginRecord,
       PluginDailyContent,
@@ -102,7 +104,7 @@ const YINXIANG_NOTES = Symbol('YINXIANG_NOTES');
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
   ],
   // 市场的两个控制器要在 PluginsController 之前（/plugins/:id 会把它们吃掉）
-  controllers: [MarketController, MarketReviewController, OwnerTodoController, PluginsController, PluginOAuthController, UserPluginsController, PluginKeyController, RemotePluginsController],
+  controllers: [MarketController, MarketReviewController, OwnerTodoController, PluginsController, PluginOAuthController, UserPluginsController, PluginKeyController, RemotePluginsController, PluginAppController],
   providers: [
     PluginRegistry,
     PluginInstallationsService,
@@ -128,6 +130,7 @@ const YINXIANG_NOTES = Symbol('YINXIANG_NOTES');
     // --- 插件连接（通用）---
     // NestJS resolves PLUGIN_TOKEN_CRYPTO via @Inject on the last constructor param
     PluginConnectionService,
+    PluginAppService,
     {
       provide: PLUGIN_TOKEN_CRYPTO,
       useFactory: (config: ConfigService) => readTokenCrypto(config),
@@ -169,39 +172,15 @@ const YINXIANG_NOTES = Symbol('YINXIANG_NOTES');
       useFactory: (gen: AiNewsGenerator, store: AiNewsDigestStore) => new AiNewsProvider(gen, store),
       inject: [AiNewsGenerator, AiNewsDigestStore],
     },
-    // --- 飞书笔记（配置不完整时所有提供者为 null，插件不出现在列表）---
-    {
-      provide: FEISHU_CONFIG,
-      useFactory: (config: ConfigService): FeishuConfig | null => readFeishuConfig(config),
-      inject: [ConfigService],
-    },
-    {
-      provide: FeishuClient,
-      useFactory: (
-        cfg: FeishuConfig | null,
-        crypto: TokenCrypto | null,
-        config: ConfigService,
-      ): FeishuClient | null =>
-        cfg && crypto && config.get<string>('plugins.oauth_redirect_url')
-          ? new FeishuClient(cfg)
-          : null,
-      inject: [FEISHU_CONFIG, PLUGIN_TOKEN_CRYPTO, ConfigService],
-    },
-    {
-      provide: FeishuNotesTargets,
-      useFactory: (client: FeishuClient | null, ds: DataSource): FeishuNotesTargets | null =>
-        client ? new FeishuNotesTargets(ds) : null,
-      inject: [FeishuClient, DataSource],
-    },
+    // --- 飞书笔记（没配加密主密钥时为 null；全局飞书应用缺了只影响老连接）---
     {
       provide: FeishuNotesProvider,
-      useFactory: (
-        client: FeishuClient | null,
-        targets: FeishuNotesTargets | null,
-        cfg: FeishuConfig | null,
-      ): FeishuNotesProvider | null =>
-        client && targets && cfg ? new FeishuNotesProvider(client, targets, cfg) : null,
-      inject: [FeishuClient, FeishuNotesTargets, FEISHU_CONFIG],
+      useFactory: (crypto: TokenCrypto | null, config: ConfigService, ds: DataSource): FeishuNotesProvider | null => {
+        if (!crypto) return null;
+        const cfg = readFeishuConfig(config);
+        return new FeishuNotesProvider(new FeishuClient(cfg), new FeishuNotesTargets(ds), cfg, new FeishuAppClient(cfg));
+      },
+      inject: [PLUGIN_TOKEN_CRYPTO, ConfigService, DataSource],
     },
     // --- 有道云笔记（没配加密主密钥时为 null；默认对所有人开放，youdao_notes.enabled 关掉后对所有人不可见）---
     {

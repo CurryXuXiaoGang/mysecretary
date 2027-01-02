@@ -42,6 +42,7 @@ import { CalendarSyncAck } from './calendar-sync/entities/calendar-sync-ack.enti
 import { PluginInstallation } from './plugins/entities/plugin-installation.entity';
 import { PluginConnection } from './plugins/entities/plugin-connection.entity';
 import { PluginOAuthState } from './plugins/entities/plugin-oauth-state.entity';
+import { PluginAppFlow } from './plugins/entities/plugin-app-flow.entity';
 import { AiNewsDigest } from './plugins/ai-news/entities/ai-news-digest.entity';
 import { FeishuNotesTarget } from './plugins/feishu-notes/entities/feishu-notes-target.entity';
 import { UserPlugin } from './plugins/recipes/entities/user-plugin.entity';
@@ -91,6 +92,7 @@ import { HealthController } from './health/health.controller';
           PluginInstallation,
           PluginConnection,
           PluginOAuthState,
+          PluginAppFlow,
           AiNewsDigest,
           FeishuNotesTarget,
           UserPlugin,

@@ -6,6 +6,7 @@ import { User } from '../users/entities/user.entity';
 import { PluginInstallation } from './entities/plugin-installation.entity';
 import { PluginConnection } from './entities/plugin-connection.entity';
 import { PluginOAuthState } from './entities/plugin-oauth-state.entity';
+import { PluginAppFlow } from './entities/plugin-app-flow.entity';
 import { PluginNotFoundError, PluginNotInstalledError, PluginUnavailableError } from './plugin-errors';
 import { PluginOutputError } from './plugin-output';
 import { PluginInstallationsService } from './plugin-installations.service';
@@ -18,14 +19,14 @@ import { testAnalytics } from '../analytics/testing/analytics-stub';
 // vitest globals: true，vi 不需要显式导入
 vi.setConfig({ testTimeout: 30_000 });
 
-const ds: DataSource | null = await createTestDataSource([User, PluginInstallation, PluginConnection, PluginOAuthState]);
+const ds: DataSource | null = await createTestDataSource([User, PluginInstallation, PluginConnection, PluginOAuthState, PluginAppFlow]);
 
 describe.skipIf(!ds)('PluginRuntime', () => {
   let installations: PluginInstallationsService;
   let userId: string;
 
   beforeEach(async () => {
-    await ds!.query('TRUNCATE plugin_connections, plugin_oauth_states, plugin_installations, users RESTART IDENTITY CASCADE');
+    await ds!.query('TRUNCATE plugin_app_flows, plugin_connections, plugin_oauth_states, plugin_installations, users RESTART IDENTITY CASCADE');
     const rows = await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);
     userId = String(rows[0].id);
     installations = new PluginInstallationsService(ds!, testAnalytics());

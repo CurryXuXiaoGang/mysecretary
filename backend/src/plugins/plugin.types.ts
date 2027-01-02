@@ -57,11 +57,32 @@ export interface AccessHandle {
 export interface AccountConnector {
   authorizeUrl(p: { state: string; codeChallenge: string; redirectUri: string }): string;
   exchangeCode(p: { code: string; codeVerifier: string; redirectUri: string }): Promise<TokenSet>;
-  /** 续期凭证失效时抛 ReauthRequiredError */
-  refresh(refreshToken: string): Promise<TokenSet>;
+  /** 续期凭证失效时抛 ReauthRequiredError（用户自己的应用没了抛 AppGoneError）；网络和对方故障抛别的错。app 只给用自己应用的连接 */
+  refresh(refreshToken: string, app?: OwnApp): Promise<TokenSet>;
+  /** 有它的：新连接让用户在对方那里建一个自己的应用（见 plugin/account-link） */
+  ownApp?: OwnAppSteps;
   /** 首次连接后准备（飞书：建表或复用）；抛错则整个连接作废 */
   onConnected(ctx: PluginUserContext, access: AccessHandle): Promise<void>;
 }
+
+export interface OwnApp { appId: string; appSecret: string }
+
+export interface DeviceLink { deviceCode: string; link: string; expiresIn: number; interval: number }
+
+/** 建应用、设备码授权、撤销和连上后的准备。对方的答复归到 OwnAppError 的几类里 */
+export interface OwnAppSteps {
+  beginApp(): Promise<DeviceLink>;
+  pollApp(deviceCode: string): Promise<OwnApp>;
+  deviceAuth(app: OwnApp): Promise<DeviceLink>;
+  pollAuth(app: OwnApp, deviceCode: string): Promise<TokenSet>;
+  /** 授权到手的权限够不够用 */
+  enough(tokens: TokenSet): boolean;
+  revoke(app: OwnApp, token: string): Promise<void>;
+  /** 准备数据（飞书：笔记表）。建到一半的记在 draft 里，经 save 落库，重试接着做 */
+  setup(ctx: PluginUserContext, accessToken: string, draft: SetupDraft, save: (draft: SetupDraft) => Promise<void>): Promise<void>;
+}
+
+export interface SetupDraft { baseToken: string | null; baseUrl: string | null; requestedAt: Date | null }
 
 /** 「填密钥」的账号连接：用户自己去对方网站生成一串密钥，贴进插件页。密钥存进 plugin_connections，
  *  加密方式和授权凭证一样；ctx.account.access.token() 拿到的就是它 */

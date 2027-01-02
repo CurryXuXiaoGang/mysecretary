@@ -8,6 +8,7 @@ import { PluginRuntime } from './plugin-runtime';
 import { PluginActionDto, brokenSummary, toDetail, toSummary, type BuilderInfoDto, type PluginDetailDto, type PluginSummaryDto } from './plugins.dto';
 import { toHttpException } from './plugin-errors';
 import { PluginConnectionService } from './plugin-connection.service';
+import { PluginAppService } from './plugin-app.service';
 import { pick, audienceOf, isKeyConnector, type ConnectionStatus } from './plugin.types';
 import { currentLanguage } from '../i18n/language-context';
 import { t } from '../i18n/messages';
@@ -31,6 +32,7 @@ export class PluginsController {
     @Optional() private readonly connections?: PluginConnectionService,
     @Optional() private readonly market?: MarketService,
     @Optional() private readonly remote?: RemotePluginsService,
+    @Optional() private readonly apps?: PluginAppService,
   ) {}
 
   @Get()
@@ -103,7 +105,8 @@ export class PluginsController {
           label: pick(connector.guide.label, lang),
         }
         : null;
-      return toDetail(provider.manifest, installed, lang, { ...extra, keyGuide });
+      const appConnect = !provider.manifest.unavailable ? await this.apps?.describe(user.id, provider) ?? null : null;
+      return toDetail(provider.manifest, installed, lang, { ...extra, keyGuide, appConnect });
     } catch (err) {
       throw toHttpException(err);
     }
@@ -129,7 +132,9 @@ export class PluginsController {
   async uninstall(@CurrentUser() user: User, @Param('id') id: string): Promise<{ installed: false }> {
     try {
       const provider = await this.directory.getStored(id, audienceOf(user), user.isTest === true);
+      const revoke = await this.connections?.revoker(user.id, id);
       await this.installations.uninstall(user.id, provider);
+      await revoke?.(); // 提交之后才通知对方撤销，失败不影响卸载
       return { installed: false };
     } catch (err) {
       throw toHttpException(err);

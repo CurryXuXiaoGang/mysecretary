@@ -23,6 +23,11 @@ export class PluginDirectory {
     @Optional() private readonly remote?: RemotePluginsService,
   ) {}
 
+  /** 官方插件本身，不看名单：断开时要通知对方撤销 */
+  official(id: string): PluginProvider | undefined {
+    return this.registry.all().find(p => p.manifest.id === id);
+  }
+
   private async withUsed(audience: PluginAudience): Promise<PluginAudience> {
     return { ...audience, usedPluginIds: await this.installations.usedIds(audience.userId) };
   }

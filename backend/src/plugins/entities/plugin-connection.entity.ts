@@ -27,6 +27,13 @@ export class PluginConnection {
   @Column({ type: 'text', nullable: true })
   scopes: string | null;
 
+  /** 用户自己的飞书应用；空表示用全局应用（老连接）。密钥为空而编号不空：这个应用不能再用了 */
+  @Column({ name: 'app_id', type: 'varchar', length: 64, nullable: true })
+  appId: string | null;
+
+  @Column({ name: 'app_secret_enc', type: 'text', nullable: true })
+  appSecretEnc: string | null;
+
   /** 笔记插件里用户选的「记到哪个文件夹」；没选是 null */
   @Column({ name: 'folder_id', type: 'varchar', length: 100, nullable: true })
   folderId: string | null;

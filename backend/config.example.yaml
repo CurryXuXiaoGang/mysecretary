@@ -164,11 +164,13 @@ ai_news:
   count: 5              # 每次生成的条数
 
 # ---- 飞书（飞书自建应用配置）----
-# 在飞书开放平台建企业自建应用后填入；缺少 app_id 或 app_secret 时飞书笔记对所有人不可用。
+# 新的连接由每个用户在自己的飞书里建应用，不用配。app_id / app_secret 只给以前用企业自建应用连上的老连接续期用。
+# base_url、accounts_url 只在对着假飞书走查时改（见 src/plugins/testing/fake-feishu.ts）。
 feishu:
   app_id: YOUR_FEISHU_APP_ID
   app_secret: YOUR_FEISHU_APP_SECRET
   base_url: https://open.feishu.cn
+  accounts_url: https://accounts.feishu.cn
   scopes: "offline_access bitable:app"   # 以飞书控制台显示的权限名为准，空格分隔
 
 # ---- 插件（通用）----
@@ -182,7 +184,7 @@ plugins:
 
 # ---- 飞书笔记插件 ----
 feishu_notes:
-  allowed_user_ids: []    # 用户编号（字符串或数字都接受），空则对所有人不可用
+  allowed_user_ids: []    # 用户编号（字符串或数字都接受），空则对所有人不可用，"*" 对所有人开放；还要配了 plugins.token_keys
 
 # ---- 有道云笔记插件 ----
 # 用户在插件页填自己的 API Key，这里不配任何密钥；要上面的 plugins.token_keys（用来加密保存）。
