@@ -13,6 +13,7 @@ appConnect: null | {
   notes: string[];         // 没连上时，按钮上方逐行显示
   buttonLabel: string;     // 主按钮文字
   disconnectNote: string;  // 断开确认框的正文，代替通用那一句
+  uninstallNote: string | null; // 卸载确认框原来那句后面另起一段；还没为他建过应用是 null
   flow: Flow | null;       // 进行中或刚失败的连接；null 就只显示 notes 和按钮
 }
 
@@ -47,7 +48,7 @@ type Flow = {
 - 第一个接口按用户限频，超了返回 429。
 - `check` 随便调：真正问飞书的频率由服务端按飞书给的间隔管。
 - `DELETE /api/plugins/:id/connection` 照旧，进行中的连接也一起删。
-- 旧接口 `POST …/connection/start` 对走新办法的账户返回 400，`message` 是「请把 App 更新到最新版本，再连接飞书」。
+- 旧接口 `POST …/connection/start` 对走新办法的账户返回 400（没连上和需要重新连接都一样），`message` 按请求语言是「请把 App 更新到最新版本，再连接飞书 / Update the app to the latest version, then connect Feishu.」。
 
 ### 3. 两端各种情况显示什么
 
@@ -62,6 +63,7 @@ type Flow = {
 - 打开飞书：网页用新标签页（`<a target="_blank">`），App 用系统浏览器或飞书（`externalApplication`）。打开前两端都再核对一次是 https 且主机名是 feishu.cn 或它的子域名。
 - 轮询：进详情页时 `flow.pollAfterMs` 非 null 就开始；页面不可见或 App 在后台时停；回到前台立即调一次；离开页面停。`check` 请求失败（没网、5xx）保留当前卡片，过 5 秒再试。
 - 断开确认框正文用 `disconnectNote`（有它时）。
+- 卸载确认框：`uninstallNote` 非 null 时在原来的话后面另起一段显示。没连上、但第 1 步已经建好应用的，照样给。
 
 ### 4. 文字
 
@@ -76,6 +78,8 @@ type Flow = {
 `notes`（重新授权）只有第 2 条。
 
 `disconnectNote`：断开后秘书不能再读写你的飞书笔记，记下的笔记不会删。飞书里为你建的应用「我的秘书」，要你自己去删。 / After disconnecting, your assistant can no longer read or write your Feishu notes. Your notes stay. Delete the "我的秘书" app in Feishu yourself.
+
+`uninstallNote`：飞书里为你建的应用「我的秘书」不会跟着删，要你自己去删。 / The "我的秘书" app in Feishu isn't removed. Delete it there yourself.
 
 按钮和提示：打开飞书 / Open Feishu；我做完了，查一下 / I'm done, check now；用手机飞书扫一扫 / Scan with Feishu on your phone；链接 {n} 分钟内有效 / Link valid for {n} minutes；重新开始 / Start over；已经批准了，继续 / Approved, continue。
 
@@ -100,7 +104,7 @@ type Flow = {
 | lark | 暂不支持 Lark 国际版 / Lark isn't supported yet | 请用飞书账号连接。 / Please connect with a Feishu account. | 重新开始 |
 | scope | 没有拿到需要的权限 / Missing permission | 需要「读写多维表格」和保持登录两项权限。重新开始，在飞书里全部同意。 / We need access to Bases and to stay signed in. Start over and agree to both. | 重新开始 |
 | unreachable | 现在连不上飞书 / Can't reach Feishu | 是网络问题，过一会儿再试。 / This is a network problem. Try again shortly. | 重新开始 |
-| setup | 没建成笔记表 / Couldn't create the notes Base | 授权成功了，但在飞书里建笔记表失败。过一会儿重新开始。 / Authorized, but creating the notes Base failed. Try again shortly. | 重新开始 |
+| setup | 没建成笔记表 / Couldn't create the notes Base | 授权成功了，但在飞书里建笔记表失败。过几分钟再试，不用重新建应用。 / Authorized, but creating the notes Base failed. Try again in a few minutes. You won't need a new app. | 重新开始 |
 
 插件说明同时改：「它会」加「在你的飞书里建一个只给你用的应用」；「它碰不到」里「你飞书里的其他文档和表格」改为「你飞书里多维表格以外的文档、消息和日历」。这些都来自详情接口，两端不用改。
 
@@ -110,4 +114,83 @@ type Flow = {
 
 ## Decisions
 
-（实现部分见下，随代码补全。）
+### 后端改到哪
+
+```mermaid
+flowchart LR
+  web[网页] --> api
+  app[手机 App] --> api
+  subgraph plugins[插件模块]
+    api[插件接口]:::chg --> flow[两步连接与夜里续期]:::add
+    api --> conn[账号连接：续期、断开]:::chg
+    notes[飞书笔记插件]:::chg --> conn
+    flow --> fc[设备码与令牌请求]:::add
+  end
+  flow --> db[(数据库：进行中的连接表、连接表两列)]:::add
+  fc --> feishu[飞书]:::same
+  users[注销、清空测试数据]:::chg --> db
+  classDef chg fill:#FDE68A,stroke:#D97706,color:#1f2937
+  classDef add fill:#BBF7D0,stroke:#16A34A,color:#1f2937
+  classDef same fill:#F3F4F6,stroke:#9CA3AF,color:#1f2937
+```
+
+```mermaid
+sequenceDiagram
+  participant P as 页面
+  participant S as 后端
+  participant F as 飞书
+  rect rgba(250, 204, 21, 0.3)
+  P->>S: 开始连接
+  S->>F: 开始建应用
+  P->>S: check（轮询）
+  S->>F: 问第 1 步结果
+  F-->>S: 应用编号和密钥
+  S->>F: 要第 2 步链接
+  S-->>P: 第 2 步
+  P->>S: check
+  S->>F: 问授权结果
+  F-->>S: 令牌
+  S->>F: 建笔记表
+  S-->>P: 已连接
+  end
+```
+
+| 位置 | 改什么 | 任务 |
+|---|---|---|
+| 插件接口 | 详情加 `appConnect`；两个新接口；旧接口让旧 App 提示更新 | 2.1 |
+| 两步连接与夜里续期 | 状态机、限频、每天续快到期的、清没连完的 | 2.2、2.4 |
+| 设备码与令牌请求 | 按实测过的格式发请求，归类错误 | 2.3 |
+| 账号连接 | 续期带用户自己的应用；网络错不清令牌；断开撤销 | 2.4、2.5 |
+| 飞书笔记插件 | 名单支持 `"*"`；只要有 `plugins.token_keys` 就登记；说明改准 | 2.6 |
+| 数据库、注销、清空 | 新表、两列；清理范围 | 2.7 |
+
+### 存什么
+
+- 进行中的连接单独一张表 `plugin_app_flows`（每人每插件一行），连上后删掉这一行；`plugin_connections` 只加 `app_id`、`app_secret_enc` 两列。放弃把进行状态塞进连接表：没连上时连接表里没有行，抽屉和列表的状态不用改。
+- `app_id` 非空表示走新办法；`app_id` 非空而 `app_secret_enc` 为空表示这个应用不能再用，下次要重新建，但仍知道飞书里留着一个应用。
+- open_id、租户信息不存。设备码、应用密钥、令牌用现有 `TokenCrypto` 加密。链接 10 到 60 分钟过期，明文存。
+
+### 轮询与并发
+
+- 用一条带条件的更新认领「下一次该问飞书了」，认领到的才发请求；不在发请求时占着数据库锁。第二个标签页认领不到，直接返回当前状态。
+- 授权拿到令牌后先落库再建表，中途断了下一次 `check` 接着建。落连接时确认进行中的行还在，用户已经断开的就不写。
+- 续期沿用现有的行锁事务，夜里续期和用时续期走同一段；锁内再判断一次还要不要续，所以两个实例只续一次。飞书返回 5xx、超时、连不上都不改状态。
+
+### 建表失败不建第二个应用、尽量不建第二张表
+
+- 应用和令牌留在进行中的行里，重新开始直接建表；令牌过期才回到授权。
+- 多维表格建成、数据表没建成：记下多维表格编号，重试只补数据表（先查有没有同名的）。
+- **取舍**：建多维表格的请求超时或 5xx 时，无法知道飞书那边建没建（我们的权限不能按名字查云空间）。5 分钟内不再建；之后再建，用户飞书里可能留一张空的同名表格。
+
+### 换了飞书账号
+
+走新应用连接、且还记着旧的笔记表时，先查一次旧表还能不能访问；不存在或没权限就新建，否则接着用。
+
+## Risks / Trade-offs
+
+- 「等管理员批准」飞书返回什么没有实测过，按应用没启用、无使用权限和「审批/审核」字样归类。
+- 一键建应用的接口不在公开文档目录里，以后可能变。
+
+## Migration Plan
+
+发布流水线先执行 `backend/migrations/2027-01-06-feishu-own-app.sql`（只建表加列）。老连接不动。回退到旧镜像时，走新办法连上的账户会续期失败并提示重新连接。
