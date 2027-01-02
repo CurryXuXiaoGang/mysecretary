@@ -14,6 +14,23 @@ export type PluginDetail = PluginSummary & {
   description: string; dataLocation: string; willDo: string[]; cannotDo: string[]; planStart?: string | null;
   keyGuide?: KeyGuide | null;
   market?: { authorName: string; state: 'listed' | 'delisted' | 'blocked'; reason: string | null };
+  appConnect?: AppConnect | null;
+};
+
+// 在用户自己的飞书里建应用来连接。字都由服务端按请求语言给；null（或旧后端没给）走原来的跳转授权
+export type AppConnect = {
+  notes: string[]; buttonLabel: string; disconnectNote: string;
+  uninstallNote: string | null; // 有值时在卸载确认框里另起一段
+  flow: Flow | null; // 进行中或刚失败的连接
+};
+export type Flow = {
+  state: 'waiting' | 'failed' | 'connected';
+  step: 1 | 2; totalSteps: 1 | 2;
+  title: string; text: string; notice: string | null;
+  link: string | null; openLabel: string; checkLabel: string; scanHint: string; expiresText: string | null;
+  retryLabel: string | null; // 只有 failed 有
+  reason: null | 'expired' | 'denied' | 'blocked' | 'approval' | 'lark' | 'scope' | 'unreachable' | 'setup';
+  pollAfterMs: number | null; // 非 null：页面开着就过这么久查一次
 };
 
 // 填密钥连接的插件：去哪拿、怎么拿、这串东西叫什么；走授权跳转的是 null

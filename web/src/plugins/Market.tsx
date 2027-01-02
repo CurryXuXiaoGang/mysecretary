@@ -11,7 +11,7 @@ const searched = new Map<string, string>(); // 键是 location.key
 
 // 插件市场标签页：搜索框 + 列表 + 审核入口
 export function Market() {
-  const { data, error, reload } = useLoad<MarketList>('/plugins/market');
+  const { data, error, reload } = useLoad<MarketList>('/plugins/market', true);
   const { busy, run } = useAction();
   const { key } = useLocation();
   const [query, setQuery] = useState(() => searched.get(key) ?? '');
