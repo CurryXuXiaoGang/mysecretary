@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>原型：插件页</title>
+<style>body{margin:0;padding:24px;font:14px/1.5 -apple-system,"PingFang SC",system-ui,sans-serif;color:#0F1011;background:#fff}
+h1{font-size:18px}h2{font-size:14px}.mk{width:560px;background:#F7F8F8;border:1px solid #E6E6E6}.compare{display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap}
+.bar{display:flex;gap:16px;align-items:center;background:#fff;border-bottom:1px solid #E6E6E6;padding:8px 16px}.bar b{margin-right:auto}.on{color:#4F6AF0;font-weight:600;border-bottom:2px solid #4F6AF0}
+.card{background:#fff;border:1px solid #E6E6E6;border-radius:12px;padding:10px 12px;margin:8px 12px}.cols{display:grid;grid-template-columns:1fr 1fr}.grid{display:grid;grid-template-columns:1fr 1fr 1fr}.cols .card,.grid .card{margin:6px}
+.hl{outline:2px dashed #F59E0B;position:relative}.add{outline-color:#10B981}.del{outline-color:#EF4444}.hl::after{content:attr(data-n);position:absolute;top:-8px;right:-8px;background:#0F1011;color:#fff;border-radius:999px;font-size:11px;padding:0 6px}.two{display:grid;grid-template-columns:200px 1fr}</style>
+<h1>原型：插件页（900 像素以上）</h1>
+<div class="compare"><div><h2>改前</h2><div class="mk"><div class="bar"><span>‹</span><b>插件名</b><span>管理</span></div><div class="card">说明</div><div class="card">输入框</div><div class="card">笔记 1</div><div class="card">笔记 2</div><div class="card">笔记 3</div><div class="card">笔记 4</div></div></div><div><h2>改后</h2><div class="mk"><div class="bar"><b>插件 › 插件名</b><span>管理</span></div><div class="two"><div class="hl" data-n="1"><div class="card">说明</div><div class="card">输入框</div><div class="card">图</div></div><div class="cols hl" data-n="2"><div class="card">笔记 1</div><div class="card">笔记 2</div><div class="card">笔记 3</div><div class="card">笔记 4</div></div></div></div></div></div>
+<ol><li>修改：开头的说明、输入框和图在左栏</li><li>修改：列表在右栏，两列</li></ol>

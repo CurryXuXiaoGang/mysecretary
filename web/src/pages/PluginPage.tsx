@@ -5,6 +5,7 @@ import { useLoad } from '../calendar/useLoad';
 import { t } from '../i18n';
 import { toTop } from '../nav/toTop';
 import { Blocks } from '../plugins/Blocks';
+import { splitAt, stretches } from '../plugins/layout';
 import { PluginAction, PluginPageSpec } from '../plugins/types';
 import { useAction } from '../plugins/useAction';
 import { PageHeader } from './PageHeader';
@@ -21,6 +22,9 @@ function Page({ id }: { id: string }) {
   const navigate = useNavigate();
   const { state } = useLocation(); // 列表是从哪个入口进来的，带着走
   const page = latest.page ?? data;
+  const split = page ? splitAt(page.blocks) : 0; // 宽屏分两栏时右边从第几块起
+  // 排不成几列的（长文字、说明、空状态、每段只有一张卡）只放一栏
+  const layout = !page ? '' : split ? ' split' : stretches(page.blocks) ? ' stretch' : '';
 
   useLayoutEffect(() => {
     // 平时滚动的是窗口，测试模式下是横条下面那一层。让要看的那个露出来，两种都管用
@@ -62,15 +66,17 @@ function Page({ id }: { id: string }) {
   if (status === 403) return <Navigate to={detail} replace state={state} />; // 没安装，去详情页装
   const missing = status === 404;
   return (
-    <div className="page" ref={root}>
+    <div className="page wide pluginpage" ref={root}>
       <PageHeader title={page?.title ?? t('pluginsTitle')} parent="pluginsTitle">
         {!missing && id !== 'market-review' && <Link to={detail} state={state}>{t('pluginManage')}</Link>}
       </PageHeader>
-      <div className="blocks">
+      <div className={`blocks${layout}`}>
         {missing && <p>{t('pluginNotFound')}</p>}
         {!missing && error && <p className="error">{error} <button disabled={busy} onClick={() => void run(() => reload())}>{t('retry')}</button></p>}
         {!page && !error && <p className="weak">{t('loading')}</p>}
-        {page && <Blocks key={latest.n} blocks={page.blocks} onAction={onAction} busy={busy} />}
+        {page && (split ? [page.blocks.slice(0, split), page.blocks.slice(split)].map((part, i) => (
+          <div key={`${latest.n}-${i}`}><Blocks blocks={part} onAction={onAction} busy={busy} /></div>
+        )) : <Blocks key={latest.n} blocks={page.blocks} onAction={onAction} busy={busy} />)}
       </div>
       <div className="toasts" role="status">{toast && <span className="toast">{toast.text}</span>}</div>
     </div>

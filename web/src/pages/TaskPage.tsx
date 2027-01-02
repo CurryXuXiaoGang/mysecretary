@@ -235,7 +235,7 @@ function Detail({ id, user }: { id: string; user: User }) {
   const { done, deleted, pending, error, toggle, remove } = useTaskActions(task, detail.reload, back);
   const ancestors = (task?.ancestors ?? []).map(normalize).filter((a) => a.id !== task?.id);
   return (
-    <div className="app page">
+    <div className="app page wide taskpage">
       <PageHeader title={t('detailTitle')} parent={parent}>
         {task?.level === 4 && !deleted && <button disabled={pending} onClick={remove}>{t('remove')}</button>}
       </PageHeader>

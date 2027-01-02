@@ -130,13 +130,14 @@ function Detail({ id, userId }: { id: string; userId: string }) {
   const retry = <button disabled={busy} onClick={() => void run(() => reload())}>{t('retry')}</button>;
   const problem = (failure || error) && <p className="error" role="alert">{failure || error}{error && <> {retry}</>}</p>;
   return (
-    <div className="page">
+    <div className="page wide">
       <PageHeader title={plugin?.name ?? t('pluginsTitle')} parent="pluginsTitle" onBack={back} />
       <div className="plugins">
         {missing && <p>{t('pluginNotFound')}</p>}
         {!plugin && !missing && (error ? <p className="error">{error} {retry}</p> : <p className="weak">{t('loading')}</p>)}
         {plugin && (
-          <>
+          <div className="detailcols">
+            <div>
             {refusal && <p className="error" role="alert">{t(refusal, { service })}</p>}
             <div className="row pluginhead">
               <PluginIcon icon={plugin.icon} size={48} />
@@ -161,6 +162,8 @@ function Detail({ id, userId }: { id: string; userId: string }) {
             {plugin.cannotDo.length > 0 && <><h3>{t('pluginCannotDo')}</h3>
               <ul>{plugin.cannotDo.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
             </>}
+            </div>
+            <div>
             <div className="ops">
               {plugin.connection === 'needs_reauth' && statusKnown && <p className="warn">{t('pluginNeedsReauthWarning', { service })}</p>}
               {keyGuide
@@ -180,7 +183,8 @@ function Detail({ id, userId }: { id: string; userId: string }) {
               {plugin.mine && <button className="error" disabled={busy} onClick={() => setAsking('remove')}>{t('remove')}</button>}
             </div>
             {plugin.mine && !off && hasMarket && <AuthorSection pluginId={id} status={mineMarket} reload={reloadMineMarket} />}
-          </>
+            </div>
+          </div>
         )}
       </div>
       {plugin && asking === 'uninstall' && (
